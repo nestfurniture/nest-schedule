@@ -163,42 +163,12 @@ function clashIds(){const m=crewMap(TODAY,addDays(TODAY,60)),clash=new Set();
 function catDefs(clash=clashIds()){
   return[["wait","대기중인 현장","",j=>jobStage(j)==="wait"],["run","진행중인 현장","",j=>jobStage(j)==="run"],["end","종료 현장","",j=>jobStage(j)==="end"],
     ["as","AS","soon",j=>asOpen(j).length>0],["nocrew","시공자 미배정","late",j=>!ended(j)&&noCrewDays(j).some(d=>d>=TODAY)],["clash","시공자 겹침","late",j=>clash.has(j.id)]];}
-/* 진행 흐름 화면 (현장 묶음): 단계별 현장 수 + 단계별 목록과 다음 할 일. 단계를 누르면 그 단계만, 완료는 눌러야 보임 */
-let flowCat="";
-const flowKey=(j,k)=>(k==="msr"?j.m.date:k==="dwg"?j.i.fl.dw.due:k==="prd"?j.i.fl.pr.due:k==="rdy"||k==="ins"?j.i.start:"")||"9"+j.name;
-function flowNext(j,st){const fl=j.i.fl,lw=lastWork(j);let t="",late=false,tags="";
-  if(st==="ask")t="실측일 잡기";
-  else if(st==="msr"){t=`실측 ${mAt(j)}`;late=j.m.date<TODAY;}
-  else if(st==="des"){const ef=filesOf(j.id,"estimate").map(f=>f.created_at||"").sort(),es=isAdmin&&est10?estOfJob(j.id):[],e=es[es.length-1];
-    t=ef.length?`견적서 ${ef.length}개 · 최근 ${fmt(locDay(ef[ef.length-1])||ef[ef.length-1].slice(0,10))} → 계약`:e?`견적 ${estTag(e)}`:"도면·견적 → 계약";}
-  else if(st==="dwg"){t=`도면 확정 ${fl.dw.due?`${fmtW(fl.dw.due)}까지`:"목표일 없음"}`;late=!!fl.dw.due&&fl.dw.due<TODAY;}
-  else if(st==="prd"){t=`납기 ${fl.pr.due?fmtW(fl.pr.due):"미정"}${fl.pr.how?` · ${PR_HOW[fl.pr.how]}`:""}${fl.pr.out?` ${esc(fl.pr.out)}`:""}`;late=!!fl.pr.due&&fl.pr.due<TODAY;}
-  else if(st==="rdy")t=j.i.start?`시공 ${fmtW(j.i.start)}`:"시공일 잡기";
-  else if(st==="ins"){late=!!lw&&lw<TODAY;t=late?`시공 끝 ${fmt(lw)} · 마감 완료 체크 전`:`시공 중 · ${fmt(lw)}까지`;}
-  else if(st==="set"){const u=unpaidOf(moneyOf(j.id));t=u?`미수 ${won(u)}`:"";}
-  if((st==="dwg"||st==="prd")&&j.i.start&&j.i.start<=addDays(TODAY,7))tags+=`<span class="tag late">시공 ${fmt(j.i.start)}</span>`;
-  if(prLate(j))tags+=`<span class="tag late">납기가 시공보다 늦음</span>`;
-  if(fl.dw.by&&(st==="des"||st==="dwg"))tags+=`<span class="hint">설계 ${esc(fl.dw.by)}</span>`;
-  return{t,late,tags};}
-function renderFlow(){if(!loaded)return;
-  const st=new Map(jobs.map(j=>[j.id,flowStage(j)])),stages=FLOW.filter(([k])=>k!=="set"||isAdmin),cnt=k=>jobs.filter(j=>st.get(j.id)===k).length;
-  if(!stages.some(([k])=>k===flowCat))flowCat="";
-  $("flCats").innerHTML=stages.map(([k,l],i)=>`${i?`<span class="fl-arr" aria-hidden="true">›</span>`:""}<button class="chip${k===flowCat?" on":""}" type="button" data-flcat="${k}" aria-pressed="${k===flowCat}">${l} <b>${cnt(k)}</b></button>`).join("");
-  let h="";
-  stages.filter(([k])=>flowCat?k===flowCat:k!=="done").forEach(([k,l])=>{const list=jobs.filter(j=>st.get(j.id)===k).map(j=>({j,x:flowNext(j,k)}));if(!list.length)return;
-    list.sort((a,b)=>(b.x.late-a.x.late)||flowKey(a.j,k).localeCompare(flowKey(b.j,k)));
-    h+=`<div class="fl-grp"><h3>${l} <span class="hint">${list.length}곳</span></h3><ul class="dlist fl-list">${list.map(({j,x})=>`<li data-j="${esc(j.id)}" tabindex="0" role="button"><div><b>${esc(j.name)}</b>${sub(j)?`<small>${sub(j)}</small>`:""}${flowBar(j)}<div class="dmeta"><span class="${x.late?"fl-late":""}">${x.t}</span>${x.late?`<span class="tag late">지남</span>`:""}${x.tags}</div></div></li>`).join("")}</ul></div>`;});
-  $("flList").innerHTML=h||`<div class="empty">${flowCat?"이 단계에 있는 현장이 없어요.":"진행 중인 현장이 없어요."}</div>`;
-  const doneN=cnt("done");
-  $("flNote").innerHTML=flowCat?`<b>${FLOW_NAME[flowCat]}</b>만 보고 있어요. <button class="linkish" type="button" data-flcat="${flowCat}">전체 보기</button>`:doneN?`완료된 현장 ${doneN}곳은 위의 <b>완료</b>를 누르면 보여요.`:"";
-  $("flNote").hidden=!$("flNote").innerHTML;}
-document.addEventListener("click",e=>{const c=e.target.closest("[data-flcat]");if(!c)return;flowCat=flowCat===c.dataset.flcat?"":c.dataset.flcat;renderFlow();});
 /* 현장 검색: 이름·품목·주소·고객 전화·시공자·현장 담당자. 검색할 때는 종료 현장도 같이 찾음. 전화는 숫자만 맞아도 찾음 */
 let boardQ="";
 function qHit(j){const q=boardQ.trim().toLowerCase();if(!q)return true;
   if([j.name,j.item,j.addr,j.i.tel,...crewAll(j),...j.i.mgr].join(" ").toLowerCase().includes(q))return true;
   const d=q.replace(/[^\d]/g,"");return d.length>=3&&d.length===q.replace(/[\s-]/g,"").length&&[j.i.tel,...j.i.mgr].some(t=>String(t||"").replace(/\D/g,"").includes(d));}
-function render(){renderBoard();renderFlow();
+function render(){renderBoard();
   renderCal();renderCrew();renderAs();
   if(isAdmin){renderPay();renderVend();renderSales();renderWage();renderEst();renderBank();}
   $("vendList").innerHTML=isAdmin?vendNames().map(n=>`<option value="${esc(n)}">`).join(""):"";
@@ -1460,8 +1430,8 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   add("late","시공자 미배정 (7일 안)",live.filter(noCrewSoon).map(j=>it(j,noCrewDays(j).filter(d=>d>=TODAY&&d<=wk).map(fmt).join(", "))),"곳");
   add("late","시공자 겹침",clashList(TODAY,addDays(TODAY,60)).sort((a,b)=>a.d.localeCompare(b.d)).map(c=>`<span><button type="button" class="linkish" data-day="${c.d}">${esc(c.n)} ${fmt(c.d)}</button></span>`),"건",["crew","시공자별 보기"]);
   const fs=flowStage;
-  add("late","납기 지남, 생산 완료 체크 안 함",live.filter(j=>fs(j)==="prd"&&j.i.fl.pr.due&&j.i.fl.pr.due<TODAY).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)}`)),"곳",["flow","진행 흐름 보기"]);
-  add("late","시공 7일 안, 생산 완료 전",live.filter(j=>["dwg","prd"].includes(fs(j))&&j.i.start&&j.i.start<=wk).map(j=>it(j,`시공 ${fmt(j.i.start)} · 지금 ${FLOW_NAME[fs(j)]}`)),"곳",["flow","진행 흐름 보기"]);
+  add("late","납기 지남, 생산 완료 체크 안 함",live.filter(j=>fs(j)==="prd"&&j.i.fl.pr.due&&j.i.fl.pr.due<TODAY).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)}`)),"곳");
+  add("late","시공 7일 안, 생산 완료 전",live.filter(j=>["dwg","prd"].includes(fs(j))&&j.i.start&&j.i.start<=wk).map(j=>it(j,`시공 ${fmt(j.i.start)} · 지금 ${FLOW_NAME[fs(j)]}`)),"곳");
   add("late","납기가 시공 시작보다 늦음",live.filter(prLate).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)} · 시공 ${fmt(j.i.start)}`)),"곳");
   if(isAdmin)add("late","입금 지연",jobs.flatMap(j=>overdue(moneyOf(j.id)).map(p=>({j,p}))).sort((a,b)=>a.p.due.localeCompare(b.p.due)).map(x=>it(x.j,`${esc(x.p.label)} ${won(x.p.amount)} · ${dayDiff(x.p.due,TODAY)}일 지남`,"money")),"건",["pay","고객 수금 보기"]);
   if(isAdmin){const cw=costList().filter(o=>gotWait(o.x)),lbl=o=>`${o.x.v?esc(o.x.v):esc(o.x.cat)}${o.x.note?` ${esc(o.x.note)}`:""}`;
@@ -1470,7 +1440,7 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   add("late","체크리스트 문제 (조치 전)",jobs.filter(j=>clNeeds(j)==="bad").map(j=>it(j,`문제 ${clSum(j).bad.length}개`)),"곳");
   asAlerts(add);
   add("late","AS 날짜 지남 (완료 체크 안 함)",jobs.flatMap(j=>asOpen(j).filter(a=>a.date&&a.date<TODAY).map(a=>it(j,`${fmt(a.date)}${a.crew?` · ${esc(a.crew)}`:""}`))),"건");
-  add("soon","도면 확정 목표일 지남",live.filter(j=>fs(j)==="dwg"&&j.i.fl.dw.due&&j.i.fl.dw.due<TODAY).map(j=>it(j,`${fmt(j.i.fl.dw.due)}${j.i.fl.dw.by?` · ${esc(j.i.fl.dw.by)}`:""}`)),"곳",["flow","진행 흐름 보기"]);
+  add("soon","도면 확정 목표일 지남",live.filter(j=>fs(j)==="dwg"&&j.i.fl.dw.due&&j.i.fl.dw.due<TODAY).map(j=>it(j,`${fmt(j.i.fl.dw.due)}${j.i.fl.dw.by?` · ${esc(j.i.fl.dw.by)}`:""}`)),"곳");
   add("soon","체크리스트 미제출",jobs.filter(j=>clNeeds(j)==="late").map(j=>it(j,`시공 끝 ${fmt(lastWork(j))}`)),"곳");
   add("soon","실측 완료 체크 안 함",live.filter(j=>j.m.date&&j.m.date<TODAY&&!j.m.done).map(j=>it(j,fmt(j.m.date))),"곳");
   add("soon","시공 끝, 마감 완료 체크 안 함",live.filter(j=>!j.f.done&&lastWork(j)&&lastWork(j)<TODAY).map(j=>it(j,`시공 끝 ${fmt(lastWork(j))}`)),"곳");
@@ -1512,12 +1482,12 @@ document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!
   if(v==="board"){boardCat=arg||"";}
   tab(v);if(v==="board")render();if(v==="wage")renderWage();window.scrollTo({top:0});});
 
-/* 메뉴: 큰 묶음(오늘 · 현장 · 견적 · 정산 · 결산) 안에 세부 화면. 묶음마다 마지막에 본 화면을 기억함. 관리자가 아니면 오늘 · 현장만 */
-/* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 비용 · 04 수금 · 지급. 세부 화면은 화면 위 탭 */
-const GROUPS={home:["home"],site:["board","flow","cal","crew","as","est"],fin:["sales","exp"],money:["pay","wage","vend","bank"]};
-const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 비용",money:"04 수금 · 지급"};
-const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",flow:"진행 흐름",cal:"달력",crew:"시공자별",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
-const STAFF_VIEWS=["home","board","flow","cal","crew","as"];
+/* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급. 세부 화면은 화면 위 탭.
+   분류마다 마지막에 본 탭을 기억함. 관리자가 아니면 01 · 02만. 진행 흐름 탭은 2026-12-07에 뺌(단계는 현장 보기 · 오늘 할 일에 그대로) */
+const GROUPS={home:["home"],site:["cal","board","as","crew"],fin:["sales","exp","est"],money:["pay","wage","vend","bank"]};
+const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 매입",money:"04 수금 · 지급"};
+const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",crew:"시공자별",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
+const STAFF_VIEWS=["home","board","cal","crew","as"];
 const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEWS.includes(v));
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
@@ -1529,7 +1499,6 @@ function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hid
   $("app").dataset.g=g;$("app").dataset.v=which;$("gnav").hidden=false;document.body.classList.add("gnav-on");
   $("pgTitle").textContent=VIEW_TITLE[which]||"";pgHead();closeSide();
   if(which==="crew")renderCrew();
-  if(which==="flow")renderFlow();
   if(which==="as")renderAs();
   if(which==="est"&&isAdmin)renderEst();
   if(which==="bank"&&isAdmin){renderBank();bankStatus();}
