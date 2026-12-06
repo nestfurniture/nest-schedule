@@ -4,43 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>네스트퍼니처</title>
-<meta name="theme-color" content="#F6F4EE" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1E1C1A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#2A2724" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="네스트퍼니처">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
 <style>
 /* Layout: summary chips, tabs for job board (table → cards on phone) and month calendar; one edit panel per job.
    Brand: 수채화지 바탕 + 번트 오렌지 포인트 + 차콜 글자 (네스트퍼니처 인스타 최종본 기준) */
 :root{
-  --bg:#F6F4EE; --surface:#FCFBF8; --line:#DCD6CA; --fg:#2B2A28; --muted:#6E655B; --accent:#A9471C; --accent-fg:#F6F4EE;
-  --late:#B3261E; --late-bg:#F6DEDA; --soon:#86601A; --soon-bg:#F1E7D2; --ok:#4F6B3A; --ok-bg:#E4EADB;
-  --c-measure:#2B2A28; --ev-fg:#F6F4EE;
+  /* 클린 앱 (2026-12): 크림 바탕 · 흰 카드(얇은 테두리) · 어두운 왼쪽 메뉴 · 번트 오렌지는 선택된 메뉴·중요 숫자·주요 단추에만 */
+  --bg:#F6F2EC; --surface:#FFFFFF; --line:#E5DED3; --fg:#23201C; --muted:#6E665C; --accent:#A9471C; --accent-fg:#FFFFFF;
+  --late:#B3322A; --late-bg:#FBE4E1; --soon:#86601A; --soon-bg:#F5EAD3; --ok:#3F6B3A; --ok-bg:#E4EDDF;
+  --c-measure:#23201C; --ev-fg:#FFFFFF;
   /* 시공 색 3가지(현장마다 선택) · AS 토마토 */
-  --c-orange:#A9471C; --c-orange-fg:#F6F4EE; --c-banana:#E9C46A; --c-banana-fg:#2B2A28; --c-avocado:#5F7232; --c-avocado-fg:#F6F4EE;
+  --c-orange:#A9471C; --c-orange-fg:#FFFFFF; --c-banana:#E9C46A; --c-banana-fg:#23201C; --c-avocado:#5F7232; --c-avocado-fg:#FFFFFF;
   --c-as:#CB3E2A; --c-as-fg:#FFFFFF;
+  /* 왼쪽 메뉴 · 휴대폰 위 막대 */
+  --side:#2A2724; --side-fg:#EDE8E1; --side-mu:#A9A196; --side-line:#3D3934; --side-ac:#E0905E; --side-on:#A9471C;
+  --tint:#F6E6DC;
   --font:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-  --display:"Cormorant Garamond",Georgia,"Noto Serif KR",serif;
-  --serif:"Noto Serif KR","Apple SD Gothic Neo",Georgia,serif;
-  /* 숫자도 본문 글꼴로 (자리 맞춤만 고정폭) */
+  /* 명조·영문 장식 글꼴은 쓰지 않음: 전부 본문 글꼴 */
+  --display:var(--font);
+  --serif:var(--font);
   --mono:var(--font);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#1E1C1A; --surface:#2A2724; --line:#3D3833; --fg:#F1E8DA; --muted:#B3A897; --accent:#D9733F; --accent-fg:#1E1C1A;
-  --late:#F08A7E; --late-bg:#40221E; --soon:#E2B866; --soon-bg:#3A2F1A; --ok:#9DBB82; --ok-bg:#25301E;
-  --c-measure:#D8D0C4; --ev-fg:#1E1C1A;
-  --c-orange:#D9733F; --c-orange-fg:#1E1C1A; --c-banana:#E8C766; --c-banana-fg:#1E1C1A; --c-avocado:#A3B862; --c-avocado-fg:#1E1C1A;
-  --c-as:#F0715C; --c-as-fg:#1E1C1A; color-scheme:dark}}
+  --bg:#1A1817; --surface:#24211F; --line:#3A3632; --fg:#EDE8E1; --muted:#A9A196; --accent:#E0905E; --accent-fg:#1A1817;
+  --late:#F08A7E; --late-bg:#43241F; --soon:#E2B866; --soon-bg:#3A301B; --ok:#9DBB82; --ok-bg:#26301F;
+  --c-measure:#D8D0C4; --ev-fg:#1A1817;
+  --c-orange:#D9733F; --c-orange-fg:#1A1817; --c-banana:#E8C766; --c-banana-fg:#1A1817; --c-avocado:#A3B862; --c-avocado-fg:#1A1817;
+  --c-as:#F0715C; --c-as-fg:#1A1817;
+  --side:#121110; --side-line:#2E2B28; --tint:#3A2A20; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#1E1C1A; --surface:#2A2724; --line:#3D3833; --fg:#F1E8DA; --muted:#B3A897; --accent:#D9733F; --accent-fg:#1E1C1A;
-  --late:#F08A7E; --late-bg:#40221E; --soon:#E2B866; --soon-bg:#3A2F1A; --ok:#9DBB82; --ok-bg:#25301E;
-  --c-measure:#D8D0C4; --ev-fg:#1E1C1A;
-  --c-orange:#D9733F; --c-orange-fg:#1E1C1A; --c-banana:#E8C766; --c-banana-fg:#1E1C1A; --c-avocado:#A3B862; --c-avocado-fg:#1E1C1A;
-  --c-as:#F0715C; --c-as-fg:#1E1C1A; color-scheme:dark}
+  --bg:#1A1817; --surface:#24211F; --line:#3A3632; --fg:#EDE8E1; --muted:#A9A196; --accent:#E0905E; --accent-fg:#1A1817;
+  --late:#F08A7E; --late-bg:#43241F; --soon:#E2B866; --soon-bg:#3A301B; --ok:#9DBB82; --ok-bg:#26301F;
+  --c-measure:#D8D0C4; --ev-fg:#1A1817;
+  --c-orange:#D9733F; --c-orange-fg:#1A1817; --c-banana:#E8C766; --c-banana-fg:#1A1817; --c-avocado:#A3B862; --c-avocado-fg:#1A1817;
+  --c-as:#F0715C; --c-as-fg:#1A1817;
+  --side:#121110; --side-line:#2E2B28; --tint:#3A2A20; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;padding-inline:16px;padding-block:20px 48px;font-variant-numeric:tabular-nums}
 .wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
@@ -933,6 +939,133 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 @media (max-width:560px){.as-vrow{grid-template-columns:1fr 1fr}.as-vrow label.check{padding-bottom:0}.as-vrow .btn{justify-self:end}}
 </style>
 <style>[hidden]{display:none!important} body{margin:0;padding-top:max(20px,env(safe-area-inset-top));padding-bottom:max(48px,env(safe-area-inset-bottom))}</style>
+<style id="theme-clean">
+/* ===== 클린 앱 테마 (2026-12) =====
+   PC: 왼쪽 어두운 메뉴(큰 분류 01–04 + 설정) · 오른쪽 크림 바탕에 흰 카드.
+   휴대폰: 위쪽 어두운 막대(☰ · NEST · 지금 분류) + ☰을 누르면 같은 메뉴가 왼쪽 서랍으로. 세부 화면은 화면 위 탭 */
+:root{--line2:#D9D1C5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--line2:#4A453F}}
+:root[data-theme="dark"]{--line2:#4A453F}
+body:has(#app:not([hidden])){padding:0}
+#app.wrap{max-width:none;margin:0;display:flex;flex-direction:row;align-items:stretch;gap:0;min-height:100vh;min-height:100dvh}
+.main{flex:1;min-width:0;width:100%;max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px;padding:18px 32px max(48px,env(safe-area-inset-bottom))}
+/* 왼쪽 메뉴 */
+.side{flex:none;width:224px;background:var(--side);color:var(--side-fg);position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;display:flex;flex-direction:column;padding:28px 0 max(20px,env(safe-area-inset-bottom))}
+body:not(.gnav-on) .side,body.crew-on .side{display:none}
+.side-brand{display:flex;flex-direction:column;gap:8px;padding:0 20px}
+.side-wm{font-weight:800;font-size:28px;letter-spacing:.12em;line-height:1}
+.side-sub{font-size:11px;font-weight:500;letter-spacing:.14em;color:var(--side-ac)}
+.side .gnav{display:flex;flex-direction:column;gap:4px;padding:28px 8px 0;border:0;margin:0;overflow:visible}
+.side .gnav button{width:100%;display:flex;align-items:center;gap:14px;height:46px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--side-fg);font-size:15px;font-weight:500;text-align:left}
+.side .gnav button .no{flex:none;width:18px;font-size:13px;color:var(--side-mu)}
+.side .gnav button:hover{background:rgba(255,255,255,.06);color:var(--side-fg)}
+.side .gnav button[aria-current="page"]{background:var(--side-on);color:#FFFFFF;font-weight:700;border:0}
+.side .gnav button[aria-current="page"] .no{color:#FFFFFF}
+.side .gnav .nb{margin:0 0 0 auto;background:#B3322A;color:#FFFFFF;border-radius:10px;font-size:11px;font-weight:800;line-height:1.5;padding:0 7px}
+.side .gnav button[aria-current="page"] .nb{background:#FFFFFF;color:#A9471C}
+.side-foot{margin-top:auto;padding:16px 8px 0}
+.side-set{width:100%;display:flex;align-items:center;gap:14px;height:44px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--side-fg);font-size:15px;font-weight:500;text-align:left}
+.side-set:hover{background:rgba(255,255,255,.06)}
+.side-set svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--side-mu);stroke-width:1.8;stroke-linecap:round}
+.side-dim{display:none}
+.menu-btn{display:none!important}
+/* 위쪽 줄: PC는 이름·알림만 오른쪽에 */
+.main>header{min-height:40px;margin-bottom:-12px}
+.hdr-brand{display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto}
+.main>header h1,.hdr-cat{display:none}
+body.crew-on .main>header h1{display:flex}
+/* 화면 제목: 작은 분류 이름 + 굵은 제목 */
+.pg-head{display:flex;flex-direction:column;gap:4px}
+.pg-cat{font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--muted)}
+.pg-cat:empty{display:none}
+.pg-title{margin:0;font-family:var(--font);font-size:28px;font-weight:800;letter-spacing:-.01em;line-height:1.3}
+body.crew-on .pg-head{display:none}
+#hmDate{display:none}
+.hm-head{margin-top:-12px}
+/* 세부 화면 탭: 밑줄 탭 */
+.subbar{margin:0;min-height:0;gap:12px;align-items:flex-end;border-bottom:1px solid var(--line)}
+.subbar .tabs{gap:24px}
+.subbar .tab{height:44px;padding:0;border:0;border-radius:0;font-size:15px;font-weight:500;color:var(--muted)}
+.subbar .tab:hover{color:var(--fg)}
+.subbar .tab[aria-selected="true"]{color:var(--fg);font-weight:700;box-shadow:inset 0 -3px 0 var(--accent)}
+#app[data-v="est"] :is(#summary,#addBtn){display:none!important}
+/* 단추 · 칩 · 입력 */
+.btn{border-radius:6px;font-weight:700}
+.btn.ghost{background:var(--surface);border-color:var(--line2)}
+.btn.del{background:var(--surface)}
+.chip{border-radius:6px;border-color:var(--line2);background:var(--surface);padding:6px 12px}
+button.chip.on,.chip.on{outline:0;background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.chip.on b{color:inherit}
+.bd-search input{border-radius:6px;border-color:var(--line2)}
+/* 카드: 흰 바탕 + 얇은 테두리 */
+.panel{border-radius:8px}
+.panel h2,.sheet-head h2{font-weight:800}
+.sheet-card{border-radius:12px}
+.board{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:2px 14px}
+tbody tr:hover{background:var(--bg)}
+.board .job b,.cards .job b,.cs-name,#view-mine .mc h3,.bk-amt{font-weight:700}
+.cards{border-top:0;gap:10px}
+.cards>.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.tiles{border-top:0;gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;gap:4px}
+.tile b{font-size:22px;font-weight:800}
+.bk-list,#view-mine .mine-sec>h3{border-top-color:var(--line);border-bottom-color:var(--line)}
+.fl-grp h3,.as-h h3{font-weight:800}
+/* 경영 대시보드(오늘 할 일) */
+.hm-top{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:18px 20px 20px;display:flex;flex-direction:column;gap:14px}
+.hm-top h3{margin:0;font-size:17px;font-weight:800}
+.hm-top .tile{background:none}
+.hm-tiles .tile:hover{border-color:var(--accent)}
+.hm-sec{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 20px 6px}
+.hm-sec h3{font-size:17px;font-weight:800}
+.hm-sec .dlist li:last-child,.hm-al:last-child{border-bottom:0}
+.hm-al::before{font-weight:800;font-size:14px}
+.hm-none{border-bottom:0}
+/* 설정 */
+.set-sec{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.set-sec h3{margin:0;font-size:15px;font-weight:800}
+.set-sec .hint{margin:0}
+.set-crew{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.set-crew li{display:flex;align-items:center;gap:2px;border:1px solid var(--line2);border-radius:6px;padding:0 2px 0 10px;font-size:14px;min-height:36px}
+.set-crew li button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;min-width:36px;min-height:34px;border-radius:4px;cursor:pointer}
+.set-crew li button:hover{background:var(--bg)}
+.set-crew li button.arm{color:var(--late);font-weight:700;padding:0 6px}
+.set-crew .none{border:0;padding:0;color:var(--muted);font-size:13px}
+.set-add{display:flex;gap:8px}
+.set-add input{flex:1;min-width:0;font-size:16px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--surface);color:var(--fg)}
+.set-as:has(#asSetup:empty){display:none}
+.set-sec .backup{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* 휴대폰 · 좁은 화면 */
+@media (max-width:900px){
+  .side{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,84vw);z-index:60;transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility .22s;box-shadow:8px 0 24px rgba(0,0,0,.25);padding-top:max(24px,env(safe-area-inset-top))}
+  body.side-open .side{transform:none;visibility:visible}
+  body.side-open .side-dim{display:block;position:fixed;inset:0;z-index:59;background:rgba(20,18,16,.45)}
+  .main{padding:0 16px calc(92px + env(safe-area-inset-bottom));gap:14px}
+  .main>header{position:sticky;top:0;z-index:30;margin:0 -16px;padding:max(6px,env(safe-area-inset-top)) 6px 6px 4px;min-height:56px;background:var(--side);color:var(--side-fg);gap:4px}
+  body.gnav-on:not(.crew-on) .menu-btn{display:inline-flex!important}
+  .main>header h1{display:flex}
+  .main>header h1 .wm{font-family:var(--font);font-weight:800;font-size:18px;letter-spacing:.12em;line-height:1;color:var(--side-fg)}
+  body.gnav-on .hdr-cat{display:block;font-size:13px;color:var(--side-mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .main>header :is(.icbtn,.who){color:var(--side-fg)}
+  .main>header .who.empty{color:var(--side-ac)}
+  .main>header :is(.icbtn,.who):hover{background:rgba(255,255,255,.08)}
+  .main>header .demo{margin:0}
+  .pg-title{font-size:24px}
+  .subbar{margin:0 -16px;padding:0 16px;background:var(--surface)}
+  .subbar .tabs{gap:16px}
+  .subbar .tab{font-size:14px}
+  /* 휴대폰: 위 막대 → 탭 → 제목 순서. 분류 이름은 위 막대에 있으니 제목 위 작은 글씨는 숨김 */
+  .main>header{order:-3}
+  .subbar{order:-2}
+  .pg-cat{display:none}
+  .subbar>.btn.fab{border-radius:8px;height:50px;padding:0 18px;box-shadow:0 6px 16px rgba(42,39,36,.28)}
+}
+@media (min-width:901px){body.gnav-on:not(.crew-on) #app.wrap{background:linear-gradient(to right,var(--side) 224px,transparent 224px)}}
+/* 손익 타일 6개는 PC에서 3개씩 두 줄 (금액이 줄바꿈되지 않게) */
+@media (min-width:901px){#saTiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.subbar{margin-top:-14px}.tile b{font-size:18px}}
+@media (max-width:370px){.subbar .tabs{gap:13px}}
+</style>
 </head>
 <body>
 <section class="login" id="login" hidden>
@@ -951,9 +1084,23 @@ details[open]>summary .bk-more::after{content:" ⌃"}
   <p class="sub">config.js에 Supabase 주소와 anon 키를 넣어 주세요.</p>
 </section>
 <div class="wrap" id="app" hidden>
+  <!-- 왼쪽 메뉴(PC) · ☰ 서랍(휴대폰): 큰 분류 4개 + 설정. 세부 화면은 화면 위 탭 -->
+  <aside class="side" id="side">
+    <div class="side-brand"><span class="side-wm">NEST</span><span class="side-sub">FURNITURE / SCHEDULE</span></div>
+    <nav class="gnav" id="gnav" aria-label="메뉴" hidden>
+      <button type="button" id="nav-home" data-g="home"><span class="no">01</span><span class="lb">경영 대시보드</span><span class="nb" id="homeBadge" hidden></span></button>
+      <button type="button" id="nav-site" data-g="site"><span class="no">02</span><span class="lb">현장 관리</span></button>
+      <button type="button" class="admin-only" id="nav-fin" data-g="fin" hidden><span class="no">03</span><span class="lb">매출 · 비용</span></button>
+      <button type="button" class="admin-only" id="nav-money" data-g="money" hidden><span class="no">04</span><span class="lb">수금 · 지급</span></button>
+    </nav>
+    <div class="side-foot"><button type="button" class="side-set" id="setBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>설정</button></div>
+  </aside>
+  <div class="side-dim" id="sideDim"></div>
+  <div class="main" id="main">
   <header>
-    <div>
-      <h1><span class="wm">NEST FURNITURE</span></h1>
+    <button class="icbtn menu-btn" id="menuBtn" type="button" aria-label="메뉴 열기" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="hdr-brand">
+      <h1><span class="wm">NEST</span></h1><span class="hdr-cat" id="hdrCat"></span>
       <div class="demo" id="status" hidden></div>
     </div>
     <div class="hdr-actions"><button class="who" id="who" type="button" aria-haspopup="dialog" title="내 이름 · 로그아웃"></button><button class="icbtn" id="pushBtn" type="button" aria-haspopup="dialog" aria-label="휴대폰 알림" title="휴대폰 알림"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button></div>
@@ -961,48 +1108,37 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 
   <div class="update" id="updNote" hidden>현장 사진·수금·매출 기능을 쓰려면 Supabase 업데이트를 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-02.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 전부 복사해 Supabase의 SQL Editor에 붙여넣고 Run을 누르면 끝나요.</div>
 
-  <!-- 메뉴: 큰 묶음(오늘 · 현장 · 견적 · 정산 · 결산). PC·휴대폰 모두 위쪽 글자 메뉴 -->
-  <nav class="gnav" id="gnav" aria-label="메뉴" hidden>
-    <button type="button" id="nav-home" data-g="home"><span class="lb">오늘</span><span class="nb" id="homeBadge" hidden></span></button>
-    <button type="button" id="nav-site" data-g="site"><span class="lb">현장</span></button>
-    <button type="button" class="admin-only" id="nav-est" data-g="est" hidden><span class="lb">견적</span></button>
-    <button type="button" class="admin-only" id="nav-money" data-g="money" hidden><span class="lb">정산</span></button>
-    <button type="button" class="admin-only" id="nav-fin" data-g="fin" hidden><span class="lb">결산</span></button>
-  </nav>
   <div class="subbar" id="sub-home" hidden>
     <div class="tabs one" role="tablist" aria-label="오늘"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button></div>
   </div>
+  <div class="pg-head"><div class="pg-cat" id="pgCat">02 현장 관리</div><h2 class="pg-title" id="pgTitle">현장 목록</h2></div>
   <div class="subbar" id="sub-site">
-    <div class="tabs" role="tablist" aria-label="현장">
-      <button class="tab" role="tab" id="tab-board" aria-selected="true">목록</button>
+    <div class="tabs" role="tablist" aria-label="현장 관리">
+      <button class="tab" role="tab" id="tab-board" aria-selected="true">현장 목록</button>
       <button class="tab" role="tab" id="tab-flow" aria-selected="false">진행 흐름</button>
       <button class="tab" role="tab" id="tab-cal" aria-selected="false">달력</button>
       <button class="tab" role="tab" id="tab-crew" aria-selected="false">시공자별</button>
       <button class="tab" role="tab" id="tab-as" aria-selected="false">AS</button>
+      <button class="tab admin-only" role="tab" id="tab-est" aria-selected="false" hidden>견적서</button>
     </div>
     <button class="btn fab" id="addBtn" type="button">+ 현장 추가</button>
     <button class="btn fab" id="asAdd" type="button">+ AS 접수</button>
-  </div>
-  <div class="subbar" id="sub-est" hidden>
-    <div class="tabs one" role="tablist" aria-label="견적"><button class="tab" role="tab" id="tab-est" aria-selected="false">현장별 견적서</button></div>
     <button class="btn fab" type="button" id="esNew" hidden>+ 새 견적서</button>
   </div>
+  <div class="subbar" id="sub-fin" hidden>
+    <div class="tabs" role="tablist" aria-label="매출 · 비용">
+      <button class="tab" role="tab" id="tab-sales" aria-selected="false">손익</button>
+      <button class="tab" role="tab" id="tab-exp" aria-selected="false">회사 지출</button>
+    </div>
+  </div>
   <div class="subbar" id="sub-money" hidden>
-    <div class="tabs" role="tablist" aria-label="정산">
+    <div class="tabs" role="tablist" aria-label="수금 · 지급">
       <button class="tab" role="tab" id="tab-pay" aria-selected="false">고객 수금</button>
       <button class="tab" role="tab" id="tab-wage" aria-selected="false">시공자 정산</button>
       <button class="tab" role="tab" id="tab-vend" aria-selected="false">거래처 정산</button>
-    </div>
-  </div>
-  <div class="subbar" id="sub-fin" hidden>
-    <div class="tabs" role="tablist" aria-label="결산">
-      <button class="tab" role="tab" id="tab-sales" aria-selected="false">손익</button>
-      <button class="tab" role="tab" id="tab-exp" aria-selected="false">회사 지출</button>
       <button class="tab" role="tab" id="tab-bank" aria-selected="false">통장 내역</button>
     </div>
   </div>
-
-  <h2 class="pg-title" id="pgTitle">현장 목록</h2>
   <div class="summary" id="summary"></div>
 
   <section class="panel" id="form" hidden>
@@ -1154,7 +1290,7 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 
   <section id="view-home" class="view hm" hidden>
     <div class="hm-head"><h2 class="pg-title" id="hmDate"></h2><p class="hm-sum" id="hmSum"></p></div>
-    <div class="tiles hm-tiles" id="hmTiles"></div>
+    <section class="hm-top"><h3>한눈에 보기</h3><div class="tiles hm-tiles" id="hmTiles"></div></section>
     <div class="hm-cols">
       <div class="hm-col">
         <div class="hm-sec hm-today"><h3 id="hmTodayH"></h3><ul class="dlist" id="hmToday"></ul></div>
@@ -1178,7 +1314,6 @@ details[open]>summary .bk-more::after{content:" ⌃"}
     <div class="empty" id="catEmpty" hidden>이 분류에 해당하는 현장이 없어요.</div>
     <div class="empty" id="empty" hidden>아직 등록된 현장이 없어요. 위의 <b>+ 현장 추가</b>를 눌러 첫 현장을 입력해 보세요.</div>
     <p class="sub">현장을 누르면 내용을 먼저 보여 주고, 거기서 일정 바꾸기·AS 접수·사진 올리기를 바로 할 수 있어요. 휴대폰 목록에는 다음 날짜와 확인할 것만 보이고, 나머지는 현장을 누르면 보여요. 7일 안에 시공자가 안 정해진 날이 있으면 빨간색으로 표시됩니다.</p>
-    <div class="backup"><button class="btn ghost sm" type="button" id="xlsBtn">엑셀로 받기</button><span class="hint" id="xlsNote"></span></div>
   </section>
 
   <section id="view-flow" class="view" hidden>
@@ -1220,7 +1355,6 @@ details[open]>summary .bk-more::after{content:" ⌃"}
   <section id="view-as" class="view" hidden>
     <!-- AS 관리: 접수함(갤럭시 카톡·통화 자동 접수, 업데이트 14) + AS 건 -->
     <div class="update" id="asUpdate" hidden>고객 카톡·통화로 온 AS를 자동으로 받으려면 Supabase 업데이트 14가 필요해요. <a href="https://github.com/nestfurniture/nest-schedule#업데이트-14-as-자동-접수-적용" target="_blank" rel="noopener">README 업데이트 14</a> 순서대로 해 주세요. 그 전에도 아래 AS 접수·관리는 쓸 수 있어요.</div>
-    <div id="asSetup"></div>
     <div class="as-inbox" id="asInbox"></div>
     <div class="as-cases">
       <div class="as-h"><h3>AS 건</h3></div>
@@ -1392,6 +1526,7 @@ details[open]>summary .bk-more::after{content:" ⌃"}
       <p class="sub">시공자별 하루 금액을 넣으면 바로 저장돼요. 시공일은 현장의 시공 기간(주말은 체크한 날만)과 배정된 시공자로 세고, 한 사람이 같은 날 두 현장에 잡히면 하루로 계산해요. AS는 담당으로 적힌 사람의 하루로 셈해요. 일당을 넣으면 결산의 현장 매입(시공 인건비)도 자동으로 채워져요(그 현장에 시공 인건비를 직접 적었으면 직접 적은 금액을 써요). 지급 완료로 체크하면 그때 금액이 그대로 남아요. 시공자가 시공자 화면에서 그날 일당을 등록한 날은 그 금액으로 계산하고, 지급 완료를 체크하면 그 달 등록한 일당은 시공자가 더 고칠 수 없어요.</p>
     </div>
   </section>
+  </div>
 </div>
 <div class="sheet" id="daySheet" hidden role="dialog" aria-modal="true" aria-labelledby="dayTitle">
   <div class="sheet-card">
@@ -1487,6 +1622,20 @@ details[open]>summary .bk-more::after{content:" ⌃"}
       <div class="qa-btns"><button class="btn" id="qa-save">저장</button><button class="btn ghost" type="button" id="qa-more">자세히 입력</button></div>
       <p class="hint qa-note">품목, 시공일, 시공자 같은 나머지는 나중에 현장을 눌러 <b>수정</b>에서 넣으면 돼요.</p>
     </form>
+  </div>
+</div>
+<div class="sheet" id="setSheet" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="sheet-card">
+    <div class="sheet-head"><h2 id="setTitle">설정</h2><button class="btn ghost sm" type="button" id="setClose">닫기</button></div>
+    <section class="set-sec"><h3>내 정보 · 직원 계정</h3><p class="hint" id="setNameHint">화면 위 이름, 로그아웃</p><div><button class="btn ghost sm" type="button" id="setName">내 정보 열기</button></div></section>
+    <section class="set-sec"><h3>휴대폰 알림</h3><p class="hint">아침·저녁 일정 알림을 이 기기에서 받을지 정해요.</p><div><button class="btn ghost sm" type="button" id="setPush">알림 설정 열기</button></div></section>
+    <section class="set-sec"><h3>시공자 명단</h3><ul class="set-crew" id="setCrew"></ul>
+      <form class="set-add" id="setCrewAdd"><input id="setCrewIn" maxlength="20" autocomplete="off" placeholder="새 시공자 이름" aria-label="새 시공자 이름"><button class="btn sm" type="submit">추가</button></form><p class="err" id="setCrewErr" hidden></p>
+      <p class="hint">현장 일정에 시공자를 고를 때 이 명단이 보여요. 명단에서 빼도 이미 배정된 현장에는 이름이 그대로 남아요.</p></section>
+    <section class="set-sec set-as admin-only" hidden><h3>AS 자동 접수</h3><div id="asSetup"></div></section>
+    <section class="set-sec"><h3>엑셀 백업</h3>
+      <div class="backup"><button class="btn ghost sm" type="button" id="xlsBtn">엑셀로 받기</button><span class="hint" id="xlsNote"></span></div>
+    </section>
   </div>
 </div>
 <div class="sheet" id="nameSheet" hidden role="dialog" aria-modal="true" aria-labelledby="nameTitle">

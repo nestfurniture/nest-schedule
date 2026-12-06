@@ -1506,16 +1506,19 @@ function renderHome(){if(!loaded)return;
   $("hmSum").textContent=`오늘 일정 ${t0.length}건`+(red?` · 급한 일 ${red}건`:al.length?" · 급한 일 없음":" · 확인할 일 없음");
   $("hmAlerts").innerHTML=al.length?al.map(a=>`<div class="hm-al ${a.tone}"><div class="hm-al-h"><b>${a.title}</b>${a.unit?`<span class="n">${a.list.length}${a.unit}</span>`:""}${a.go?`<button type="button" class="btn ghost sm" data-go="${a.go[0]}">${a.go[1]}</button>`:""}</div><div class="hm-al-b">${a.list.slice(0,8).join("")}${a.list.length>8?`<span class="hint">외 ${a.list.length-8}${a.unit}</span>`:""}</div></div>`).join("")
     :`<p class="hm-none">지금 확인할 일이 없어요.</p>`;
-  $("homeBadge").textContent=red>99?"99+":String(red);$("homeBadge").hidden=!red;$("nav-home").setAttribute("aria-label",red?`오늘, 급한 일 ${red}건`:"오늘");}
+  $("homeBadge").textContent=red>99?"99+":String(red);$("homeBadge").hidden=!red;$("nav-home").setAttribute("aria-label",red?`경영 대시보드, 급한 일 ${red}건`:"경영 대시보드");if(curTab==="home")pgHead();}
 document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!g)return;const [v,arg]=g.dataset.go.split(":");
   if(v==="wage"&&arg){wgY=+arg.slice(0,4);wgM=+arg.slice(5,7);}
   if(v==="board"){boardCat=arg||"";}
   tab(v);if(v==="board")render();if(v==="wage")renderWage();window.scrollTo({top:0});});
 
 /* 메뉴: 큰 묶음(오늘 · 현장 · 견적 · 정산 · 결산) 안에 세부 화면. 묶음마다 마지막에 본 화면을 기억함. 관리자가 아니면 오늘 · 현장만 */
-const GROUPS={home:["home"],site:["board","flow","cal","crew","as"],est:["est"],money:["pay","wage","vend"],fin:["sales","exp","bank"]};
-const VIEW_TITLE={board:"현장 목록",flow:"진행 흐름",cal:"달력",crew:"시공자별",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
-const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!GROUPS.site.includes(v)&&v!=="home");
+/* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 비용 · 04 수금 · 지급. 세부 화면은 화면 위 탭 */
+const GROUPS={home:["home"],site:["board","flow","cal","crew","as","est"],fin:["sales","exp"],money:["pay","wage","vend","bank"]};
+const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 비용",money:"04 수금 · 지급"};
+const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",flow:"진행 흐름",cal:"달력",crew:"시공자별",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
+const STAFF_VIEWS=["home","board","flow","cal","crew","as"];
+const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEWS.includes(v));
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
 function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hidden=true;
@@ -1524,7 +1527,7 @@ function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hid
   VIEWS.forEach(v=>{$("tab-"+v).setAttribute("aria-selected",v===which);$("view-"+v).hidden=v!==which;});
   Object.keys(GROUPS).forEach(k=>{$("sub-"+k).hidden=k!==g;if(k===g)$("nav-"+k).setAttribute("aria-current","page");else $("nav-"+k).removeAttribute("aria-current");});
   $("app").dataset.g=g;$("app").dataset.v=which;$("gnav").hidden=false;document.body.classList.add("gnav-on");
-  $("pgTitle").textContent=VIEW_TITLE[which]||"";
+  $("pgTitle").textContent=VIEW_TITLE[which]||"";pgHead();closeSide();
   if(which==="crew")renderCrew();
   if(which==="flow")renderFlow();
   if(which==="as")renderAs();
@@ -1533,8 +1536,20 @@ function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hid
   if(which==="home")renderHome();
   try{localStorage.setItem("nest-sub",JSON.stringify(lastSub));sessionStorage.setItem("nest-cur",which)}catch(e){}}
 VIEWS.forEach(v=>$("tab-"+v).onclick=()=>tab(v));
+/* 화면 제목 위 작은 분류 이름 · 휴대폰 위 막대의 분류 이름 */
+function pgHead(){const g=$("app").dataset.g,n=GROUP_NAME[g]||"";
+  $("pgCat").textContent=g==="home"&&typeof TODAY!=="undefined"?`${n} · ${dayLabel(TODAY)}`:n;$("hdrCat").textContent=n;}
+/* 휴대폰: ☰ 누르면 왼쪽 메뉴가 서랍처럼 열림 */
+let sideFrom=null;
+function openSide(){sideFrom=document.activeElement;document.body.classList.add("side-open");$("menuBtn").setAttribute("aria-expanded","true");
+  const b=$("side").querySelector('[aria-current="page"]')||$("nav-home");setTimeout(()=>b.focus({preventScroll:true}),30);}
+function closeSide(){if(!document.body.classList.contains("side-open"))return;document.body.classList.remove("side-open");$("menuBtn").setAttribute("aria-expanded","false");
+  if(sideFrom&&sideFrom.focus&&sideFrom===$("menuBtn"))sideFrom.focus({preventScroll:true});sideFrom=null;}
+$("menuBtn").onclick=()=>document.body.classList.contains("side-open")?closeSide():openSide();
+$("sideDim").onclick=closeSide;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("side-open"))closeSide();});
 Object.keys(GROUPS).forEach(g=>$("nav-"+g).onclick=()=>{const same=$("app").dataset.g===g,v=lastSub[g];
-  if(!same)tab(GROUPS[g].includes(v)?v:GROUPS[g][0]);window.scrollTo({top:0,behavior:same?"smooth":"auto"});});
+  if(!same)tab(GROUPS[g].includes(v)&&(isAdmin||!ADMIN_VIEWS.includes(v))?v:GROUPS[g][0]);closeSide();window.scrollTo({top:0,behavior:same?"smooth":"auto"});});
 /* 휴대폰: 아래로 내리면 + 현장 추가 단추를 내려 두고(목록 오른쪽 날짜를 안 가리게), 위로 올리거나 맨 위·맨 아래에 오면 다시 보여 줌 */
 let fabY=0;
 window.addEventListener("scroll",()=>{const y=window.scrollY,dy=y-fabY,end=y+innerHeight>=document.documentElement.scrollHeight-40;
@@ -2162,6 +2177,29 @@ $("nameForm").addEventListener("submit",async e=>{e.preventDefault();const name=
 $("pushBtn").onclick=openPush;$("pushClose").onclick=closePush;
 $("pushSheet").addEventListener("click",e=>{if(e.target===$("pushSheet"))closePush();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("pushSheet").hidden)closePush();});
+/* 설정 (2026-12): 내 정보·직원 계정 / 휴대폰 알림 / 시공자 명단 / AS 자동 접수(관리자) / 엑셀 백업을 한곳에 */
+let setFrom=null,crewArm="";
+function setCrewHtml(){return CREW.length?CREW.map(n=>`<li><span>${esc(n)}</span>${isAdmin?`<button type="button" data-crewdel="${esc(n)}"${crewArm===n?` class="arm"`:""} aria-label="${esc(n)} 명단에서 빼기">${crewArm===n?"빼기 확인":"×"}</button>`:""}</li>`).join(""):`<li class="none">아직 명단에 시공자가 없어요.</li>`;}
+function setCrewErr(t){$("setCrewErr").textContent=t;$("setCrewErr").hidden=!t;}
+function renderSet(){$("setCrew").innerHTML=setCrewHtml();setCrewErr("");
+  $("setNameHint").textContent=isAdmin?"화면 위 이름, 로그아웃, 직원 계정 쓰임 정하기, 시공자 화면 미리 보기":"화면 위 이름, 로그아웃";
+  renderBackup();if(isAdmin&&typeof renderAs==="function")renderAs();}
+function openSet(){closeSide();setFrom=document.activeElement;crewArm="";renderSet();$("setSheet").hidden=false;document.body.style.overflow="hidden";$("setClose").focus();}
+function closeSet(){$("setSheet").hidden=true;document.body.style.overflow="";if(setFrom&&setFrom.focus)setFrom.focus({preventScroll:true});setFrom=null;}
+$("setBtn").onclick=openSet;$("setClose").onclick=closeSet;
+$("setSheet").addEventListener("click",e=>{if(e.target===$("setSheet"))closeSet();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("setSheet").hidden)closeSet();});
+$("setName").onclick=()=>{closeSet();openName();};
+$("setPush").onclick=()=>{closeSet();openPush();};
+// 명단에서 빼기: 한 번 더 눌러야 빠짐. 이미 배정된 현장의 이름은 그대로 둠
+$("setCrew").addEventListener("click",async e=>{const b=e.target.closest("[data-crewdel]");if(!b||!isAdmin)return;const n=b.dataset.crewdel;
+  if(crewArm!==n){crewArm=n;$("setCrew").innerHTML=setCrewHtml();const nb=$("setCrew").querySelector(`[data-crewdel="${CSS.escape(n)}"]`);if(nb)nb.focus();return;}
+  crewArm="";const {error}=await sb.from("crew").delete().eq("name",n);
+  if(error){setCrewErr("명단에서 빼지 못했어요. 잠시 뒤 다시 해 주세요.");return;}
+  CREW=CREW.filter(c=>c!==n);setCrewErr("");$("setCrew").innerHTML=setCrewHtml();});
+$("setCrewAdd").addEventListener("submit",async e=>{e.preventDefault();const nm=$("setCrewIn").value.trim().replace(/\s+/g," ");if(!nm)return;
+  if(!CREW.includes(nm)){const {error}=await sb.from("crew").upsert({name:nm});if(error){setCrewErr("저장하지 못했어요. 잠시 뒤 다시 해 주세요.");return;}CREW.push(nm);}
+  $("setCrewIn").value="";setCrewErr("");$("setCrew").innerHTML=setCrewHtml();});
 $("pushOn").onclick=()=>busy("pushOn","켜는 중…",enablePush);
 $("pushOff").onclick=()=>busy("pushOff","끄는 중…",disablePush);
 $("pushTest").onclick=()=>busy("pushTest","보내는 중…",testPush);
@@ -2206,7 +2244,7 @@ function setCrewMode(){let pv="";try{pv=sessionStorage.getItem("nest-pv")||""}ca
 function showMine(){
   VIEWS.forEach(v=>{$("view-"+v).hidden=true;});Object.keys(GROUPS).forEach(k=>{$("sub-"+k).hidden=true;$("nav-"+k).removeAttribute("aria-current");});
   $("gnav").hidden=true;document.body.classList.remove("gnav-on");$("app").dataset.g="";$("app").dataset.v="mine";
-  $("view-mine").hidden=false;$("pgTitle").textContent=acctWait()?"계정 확인":"내 일정";mineLast="";renderMine();}
+  $("view-mine").hidden=false;$("pgTitle").textContent=acctWait()?"계정 확인":"내 일정";$("pgCat").textContent="";$("hdrCat").textContent="";closeSide();mineLast="";renderMine();}
 const dayWord=d=>d===TODAY?"오늘":d===addDays(TODAY,1)?"내일":"";
 const myDays=(j,n)=>workDays(j).filter(d=>crewOn(j,d).includes(n));
 function mineItems(n){const out=[],from=addDays(TODAY,-14),to=addDays(TODAY,60);
