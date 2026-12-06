@@ -1110,7 +1110,6 @@ tbody tr:hover{background:var(--bg)}
       <button class="tab" role="tab" id="tab-cal" aria-selected="false">달력</button>
       <button class="tab" role="tab" id="tab-board" aria-selected="true">현장 목록</button>
       <button class="tab" role="tab" id="tab-as" aria-selected="false">AS</button>
-      <button class="tab" role="tab" id="tab-crew" aria-selected="false">시공자별</button>
     </div>
     <button class="btn fab" id="addBtn" type="button">+ 현장 추가</button>
     <button class="btn fab" id="asAdd" type="button">+ AS 접수</button>
@@ -1325,18 +1324,6 @@ tbody tr:hover{background:var(--bg)}
     <p class="sub">같은 현장의 시공일은 막대 하나로 이어서 보여요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 어느 현장에 일정이 있는지 보여요. 일정 수정은 현장 목록에서 현장을 눌러서 해요.</p>
   </section>
 
-  <section id="view-crew" class="view" hidden>
-    <div class="calhead">
-      <button class="btn ghost" id="crewPrev" aria-label="이전 기간">‹</button>
-      <h2 id="crewTitle" class="crew-title"></h2>
-      <button class="btn ghost" id="crewNext" aria-label="다음 기간">›</button>
-      <button class="btn ghost sm" id="crewToday">이번 주</button>
-    </div>
-    <div class="crewgrid" id="crewgrid"></div>
-    <p class="sub" id="crewNote"></p>
-    <p class="sub">한 줄이 시공자 한 명이에요. 시공(현장 색)과 AS(토마토색)가 함께 보이고, 같은 날 두 현장에 잡히면 빨간 칸으로 표시돼요. 칸을 누르면 그날 일정이 보이고, 수정은 현장 목록에서 해요.</p>
-  </section>
-
   <section id="view-as" class="view" hidden>
     <!-- AS 관리: 접수함(갤럭시 카톡·통화 자동 접수, 업데이트 14) + AS 건 -->
     <div class="update" id="asUpdate" hidden>고객 카톡·통화로 온 AS를 자동으로 받으려면 Supabase 업데이트 14가 필요해요. <a href="https://github.com/nestfurniture/nest-schedule#업데이트-14-as-자동-접수-적용" target="_blank" rel="noopener">README 업데이트 14</a> 순서대로 해 주세요. 그 전에도 아래 AS 접수·관리는 쓸 수 있어요.</div>
@@ -1346,7 +1333,7 @@ tbody tr:hover{background:var(--bg)}
       <div class="summary" id="asChips"></div>
       <ul class="bk-list as-list" id="asList"></ul>
     </div>
-    <p class="sub">접수함에는 고객 카톡 중 AS 요청과, 시공한 고객과의 통화가 자동으로 들어와요. <b>AS로 등록</b>하면 AS 건이 되고, 방문 날짜를 넣으면 달력·시공자별·시공자 정산·내일 일정 알림에 AS로 나와요. 방문일을 안 잡은 AS와 확인 안 한 접수는 <b>오늘 할 일</b>과 아침 알림에 날마다 다시 나와요.</p>
+    <p class="sub">접수함에는 고객 카톡 중 AS 요청과, 시공한 고객과의 통화가 자동으로 들어와요. <b>AS로 등록</b>하면 AS 건이 되고, 방문 날짜를 넣으면 달력·시공자 정산·내일 일정 알림에 AS로 나와요. 방문일을 안 잡은 AS와 확인 안 한 접수는 <b>오늘 할 일</b>과 아침 알림에 날마다 다시 나와요.</p>
   </section>
 
   <section id="view-est" class="view" hidden>
