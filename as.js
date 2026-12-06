@@ -54,7 +54,7 @@ function renderAs(){if(!loaded)return;
   if(!(document.activeElement&&$("asSetup").contains(document.activeElement)))$("asSetup").innerHTML=isAdmin&&as14?asSetupHtml():"";
   const inb=asInbox;
   $("asInbox").innerHTML=as14?`<div class="as-h"><h3>접수함</h3>${inb.length?`<span class="n">확인 안 한 것 ${inb.length}건</span>`:""}</div>
-    <ul class="bk-list as-inl">${inb.length?inb.map(asInRow).join(""):`<li class="none">새로 들어온 AS가 없어요.${asLive()?"":" 갤럭시 자동 접수를 켜면 고객 카톡·통화가 여기로 들어와요."}</li>`}</ul>
+    <ul class="bk-list as-inl">${inb.length?inb.map(asInRow).join(""):`<li class="none">새로 들어온 AS가 없어요.${asLive()?"":" 설정 › AS 자동 접수를 켜면 고객 카톡·통화가 여기로 들어와요."}</li>`}</ul>
     ${asDone.length?`<details class="bk-rules as-old"><summary>처리한 접수 ${asDone.length}건</summary><ul class="bk-list">${asDone.map(asInRow).join("")}</ul></details>`:""}`:"";
   const all=asAll(),cnt=k=>all.filter(x=>k==="open"?x.s.k!=="done":x.s.k===k).length;
   const cats=[["open","할 일"],["new","방문일 미정"],["visit","방문 예정"],["parts","부품 기다림"],["check","다녀옴"],["done","끝난 AS"]];

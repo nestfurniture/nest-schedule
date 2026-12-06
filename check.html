@@ -6,34 +6,34 @@
 <title>시공 체크리스트 · 네스트퍼니처</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#F6F4EE" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1E1C1A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F2EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1A1817" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icons/favicon.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
 <style>
 /* 시공자용 체크리스트: 휴대폰 한 손으로 위에서 아래로 체크. 아래 고정 줄에 진행 상황과 제출 버튼 */
 :root{
-  --bg:#F6F4EE; --surface:#FCFBF8; --line:#DCD6CA; --fg:#2B2A28; --muted:#6E655B; --accent:#A9471C; --accent-fg:#F6F4EE;
-  --late:#B3261E; --late-bg:#F6DEDA; --soon:#86601A; --soon-bg:#F1E7D2; --ok:#4F6B3A; --ok-bg:#E4EADB;
+  --bg:#F6F2EC; --surface:#FFFFFF; --line:#E5DED3; --fg:#23201C; --muted:#6E665C; --accent:#A9471C; --accent-fg:#FFFFFF;
+  --late:#B3322A; --late-bg:#FBE4E1; --soon:#86601A; --soon-bg:#F5EAD3; --ok:#3F6B3A; --ok-bg:#E4EDDF;
   --font:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-  --display:"Cormorant Garamond",Georgia,"Noto Serif KR",serif;
+  --display:var(--font);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#1E1C1A; --surface:#2A2724; --line:#3D3833; --fg:#F1E8DA; --muted:#B3A897; --accent:#D9733F; --accent-fg:#1E1C1A;
+  --bg:#1A1817; --surface:#24211F; --line:#3A3632; --fg:#EDE8E1; --muted:#A9A196; --accent:#E0905E; --accent-fg:#1A1817;
   --late:#F08A7E; --late-bg:#40221E; --soon:#E2B866; --soon-bg:#3A2F1A; --ok:#9DBB82; --ok-bg:#25301E; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#1E1C1A; --surface:#2A2724; --line:#3D3833; --fg:#F1E8DA; --muted:#B3A897; --accent:#D9733F; --accent-fg:#1E1C1A;
+  --bg:#1A1817; --surface:#24211F; --line:#3A3632; --fg:#EDE8E1; --muted:#A9A196; --accent:#E0905E; --accent-fg:#1A1817;
   --late:#F08A7E; --late-bg:#40221E; --soon:#E2B866; --soon-bg:#3A2F1A; --ok:#9DBB82; --ok-bg:#25301E; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.5;
   padding:max(18px,env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
 .wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.top .wm{font-family:var(--display);font-weight:600;font-size:22px;letter-spacing:.22em;color:var(--accent);line-height:1.1}
+.top .wm{font-family:var(--font);font-weight:800;font-size:20px;letter-spacing:.18em;color:var(--fg);line-height:1.1}
 .top .kr{font-size:14px;color:var(--muted)}
 h1{margin:0;font-size:21px}
 h2{margin:0;font-size:17px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .job .meta{display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:14px}
 .intro{margin:0;font-size:14px;color:var(--muted)}
 .state{padding:28px 0;text-align:center;color:var(--muted)}
