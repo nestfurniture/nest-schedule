@@ -226,20 +226,10 @@ function probHtml(j,clash){const t=[];
   if(isAdmin){const m=moneyOf(j.id),u=unpaidOf(m);
     if(u&&overdue(m).length)t.push(`<span class="tag late">수금 지연 ${won(u)}</span>`);else if(u&&ended(j))t.push(`<span class="tag soon">미수 ${won(u)}</span>`);}
   return t.filter(Boolean).join("");}
-/* 카드 왼쪽 큰 날짜: 오늘 일정이면 '오늘', 시공 중·예정이면 다음 시공일(다 끝났으면 마지막 날), 실측 전이면 실측일, 종료면 종료일 */
-function cardDay(j){const lw=lastWork(j),wd=workDays(j);
-  if(ended(j))return{d:j.f.closed||lw};
-  if(wd.includes(TODAY)||(j.m.date===TODAY&&!j.m.done&&!j.i.start))return{d:TODAY,today:true};
-  if(j.i.start&&j.i.start<=TODAY)return{d:lw&&lw<TODAY?lw:wd.find(d=>d>TODAY)||lw};
-  if(j.i.start)return{d:j.i.start};
-  if(j.m.date&&!j.m.done)return{d:j.m.date};
-  return{d:""};}
-function cardHtml(j,clash){const s=sub(j),p=probHtml(j,clash),c=cardDay(j),st=flowStage(j),k=FLOW.findIndex(f=>f[0]===st)+1;
+function cardHtml(j,clash){const s=sub(j),p=probHtml(j,clash);
   return`<button class="card cs${noCrewSoon(j)?" flag":""}" data-j="${esc(j.id)}">
-    <span class="cs-dt${c.today?" today":c.d?"":" none"}" aria-hidden="true"><b>${c.d?c.d.slice(8):"—"}</b><small>${c.today?"오늘":c.d?`${+c.d.slice(5,7)}월 · ${WD[dow(c.d)]}`:"미정"}</small></span>
-    <span class="cs-main"><span class="cs-top"><b class="cs-name">${esc(j.name)}</b>${stageTag(j)}</span>${s?`<span class="cs-sub"><small>${s}</small></span>`:""}
-    <span class="cs-next">${nextHtml(j)}</span>${p?`<span class="cs-tags">${p}</span>`:""}
-    <span class="cs-bar"><i><b style="width:${Math.round(k/FLOW.length*100)}%"></b></i><small>${FLOW_NAME[st]}</small></span></span></button>`;}
+    <span class="cs-top"><b class="cs-name">${esc(j.name)} ${stageTag(j)}</b><span class="cs-next">${nextHtml(j)}</span></span>${s||p?`
+    <span class="cs-sub">${s?`<small>${s}</small>`:""}${p}</span>`:""}</button>`;}
 function renderBoard(){
   const clash=clashIds(),cats=catDefs(clash),cur=cats.find(c=>c[0]===boardCat);if(!cur)boardCat="";
   $("summary").innerHTML=cats.map(([k,label,tone,fn])=>{const n=jobs.filter(fn).length;
@@ -264,7 +254,6 @@ function renderBoard(){
     <td>${extraHtml(j)}</td>
     <td>${fileCount(j)}</td>${isAdmin?`<td>${payTag(j)}</td>`:""}</tr>`).join("");
   $("cards").innerHTML=sorted.map(j=>cardHtml(j,clash)).join("");
-  $("pgTitle").dataset.n=loaded?String(sorted.length):"";
 }
 $("q").addEventListener("input",()=>{boardQ=$("q").value;renderBoard();});
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("q").blur();}if(e.key==="Escape"&&$("q").value){$("q").value="";boardQ="";renderBoard();}});
@@ -1496,11 +1485,9 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   return A;}
 function renderHome(){if(!loaded)return;
   const tmr=addDays(TODAY,1),none=t=>`<li class="none">${t}</li>`;
-  const EN_M=["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"],EN_D=["SUN","MON","TUE","WED","THU","FRI","SAT"];
-  $("hmDD").textContent=TODAY.slice(8);$("hmEn").textContent=`${EN_M[+TODAY.slice(5,7)-1]} · ${EN_D[dow(TODAY)]}`;
-  $("hmDate").textContent=`${+TODAY.slice(5,7)}월 ${+TODAY.slice(8)}일 ${WD[dow(TODAY)]}요일`;
+  $("hmDate").textContent=dayLabel(TODAY);
   const run=jobs.filter(j=>jobStage(j)==="run").length,wait=jobs.filter(j=>jobStage(j)==="wait").length,wk=jobs.filter(j=>!ended(j)&&thisWeek(j)).length;
-  const tile=(go,label,v,more)=>`<button type="button" class="tile" data-go="${go}"><small>${label}</small><b>${String(v).replace(/^(-?[\d,]+)(곳|원|건)$/,'$1<span class="u">$2</span>')}</b>${more?`<small>${more}</small>`:""}</button>`;
+  const tile=(go,label,v,more)=>`<button type="button" class="tile" data-go="${go}"><small>${label}</small><b>${v}</b>${more?`<small>${more}</small>`:""}</button>`;
   let tiles=tile("board:run","진행중인 현장",`${run}곳`)+tile("cal","7일 안 시공",`${wk}곳`);
   if(isAdmin){const t=payTotals(),ym=TODAY.slice(0,7),inM=jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&(p.paidOn||"").slice(0,7)===ym).reduce((a,p)=>a+p.amount,0),0);
     tiles+=tile("pay","미수금",won(t.unpaid),t.lateN?`입금 지연 ${t.lateN}건`:"")+tile("pay",`${+ym.slice(5)}월 들어온 돈`,won(inM));}
@@ -1515,9 +1502,6 @@ function renderHome(){if(!loaded)return;
     const by=(t,l)=>{const n=[...new Set(its.filter(x=>x.t===t).map(x=>short(x.j)+(t==="m"?mT(x.j):"")))];return n.length?`<span class="hm-k">${l}</span> ${n.join(", ")}`:"";};
     week.push(`<li data-day="${ds}" role="button" tabindex="0"><span class="d">${fmtW(ds)}</span><span>${[by("i","시공"),by("m","실측"),by("a","AS"),by("x","추가 투입")].filter(Boolean).join(" · ")}</span></li>`);}
   $("hmWeek").innerHTML=week.join("")||none("모레부터 7일 동안 잡힌 일정이 없어요.");
-  const strip=[];for(let k=1;k<=7;k++){const ds=addDays(TODAY,k),n=homeDay(ds).length;
-    strip.push(`<button type="button" class="hm-wd${n?" has":""}" data-day="${ds}" aria-label="${dayLabel(ds)} 일정 ${n}건"><small>${k===1?"내일":WD[dow(ds)]}</small><b>${+ds.slice(8)}</b><i></i></button>`);}
-  $("hmStrip").innerHTML=strip.join("");
   const al=homeAlerts(),red=al.filter(a=>a.tone==="late").reduce((n,a)=>n+a.list.length,0);
   $("hmSum").textContent=`오늘 일정 ${t0.length}건`+(red?` · 급한 일 ${red}건`:al.length?" · 급한 일 없음":" · 확인할 일 없음");
   $("hmAlerts").innerHTML=al.length?al.map(a=>`<div class="hm-al ${a.tone}"><div class="hm-al-h"><b>${a.title}</b>${a.unit?`<span class="n">${a.list.length}${a.unit}</span>`:""}${a.go?`<button type="button" class="btn ghost sm" data-go="${a.go[0]}">${a.go[1]}</button>`:""}</div><div class="hm-al-b">${a.list.slice(0,8).join("")}${a.list.length>8?`<span class="hint">외 ${a.list.length-8}${a.unit}</span>`:""}</div></div>`).join("")
@@ -2483,10 +2467,6 @@ const dayNow=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth(
 document.addEventListener("visibilitychange",()=>{if(document.hidden||$("app").hidden)return;
   const d=dayNow();if(d!==TODAY){TODAY=d;laborCache=null;}loadAll();if(curTab==="bank")bankStatus();});
 
-/* 숫자 칸(.tile): '19,200,000원'처럼 끝에 붙은 단위는 작은 본문 글꼴로 (숫자는 Cormorant). 화면이 다시 그려질 때마다 새 칸만 나눔 */
-function tileUnits(){document.querySelectorAll("#app .tile b").forEach(b=>{if(b.children.length)return;
-  const m=b.textContent.match(/^(-?[\d,.]+)\s?(원|곳|건|일|명|개|%)$/);if(m)b.innerHTML=`${m[1]}<span class="u">${m[2]}</span>`;});}
-new MutationObserver(tileUnits).observe($("app"),{childList:true,subtree:true,characterData:true});
 bankInit();asInit();
 (function boot(){
   const cfg=window.NEST_CONFIG||{};
