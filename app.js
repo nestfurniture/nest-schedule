@@ -21,6 +21,15 @@ function fmtTel(v){const t=String(v||"").trim(),d=t.replace(/\D/g,"");if(!/^[\d\
 const telNum=v=>{const m=String(v||"").match(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/);return m?m[0].replace(/\D/g,""):"";};
 const telBtns=v=>{const n=telNum(v);return n?`<a class="btn ghost sm" href="tel:${n}">전화</a><a class="btn ghost sm" href="sms:${n}">문자</a>`:"";};
 const WD="일월화수목금토";
+/* 빨간날 (공휴일 · 대체공휴일 · 선거일). 한국천문연구원 월력요항 기준, 2028년은 예정. 해마다 새 해 줄을 더하고, 임시공휴일이 정해지면 넣기.
+   값: 이름 또는 [이름, 휴대폰 달력에 쓸 짧은 이름] */
+const HOLI=(()=>{const o={},S="대체공휴일",add=(y,list)=>list.split(";").forEach(p=>{const [md,...nm]=p.trim().split(" ");const v=nm.join(" ");o[`${y}-${md}`]=v.includes("|")?v.split("|"):v;});
+  add(2025,"01-01 신정;01-27 임시공휴일|임시;01-28 설날;01-29 설날;01-30 설날;03-01 삼일절;03-03 "+S+"|대체;05-05 어린이날 · 부처님오신날|어린이;05-06 "+S+"|대체;06-03 대통령선거|선거;06-06 현충일;08-15 광복절;10-03 개천절;10-05 추석;10-06 추석;10-07 추석;10-08 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  add(2026,"01-01 신정;02-16 설날;02-17 설날;02-18 설날;03-01 삼일절;03-02 "+S+"|대체;05-01 노동절;05-05 어린이날|어린이;05-24 부처님오신날|부처님;05-25 "+S+"|대체;06-03 지방선거|선거;06-06 현충일;07-17 제헌절;08-15 광복절;08-17 "+S+"|대체;09-24 추석;09-25 추석;09-26 추석;10-03 개천절;10-05 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  add(2027,"01-01 신정;02-06 설날;02-07 설날;02-08 설날;02-09 "+S+"|대체;03-01 삼일절;05-01 노동절;05-03 "+S+"|대체;05-05 어린이날|어린이;05-13 부처님오신날|부처님;06-06 현충일;07-17 제헌절;07-19 "+S+"|대체;08-15 광복절;08-16 "+S+"|대체;09-14 추석;09-15 추석;09-16 추석;10-03 개천절;10-04 "+S+"|대체;10-09 한글날;10-11 "+S+"|대체;12-25 성탄절;12-27 "+S+"|대체");
+  add(2028,"01-01 신정;01-26 설날;01-27 설날;01-28 설날;03-01 삼일절;04-12 국회의원선거|선거;05-01 노동절;05-02 부처님오신날|부처님;05-05 어린이날|어린이;06-06 현충일;07-17 제헌절;08-15 광복절;10-02 추석;10-03 추석 · 개천절|추석;10-04 추석;10-05 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  return o;})();
+const holi=ds=>{const v=HOLI[ds];return v?(Array.isArray(v)?v[0]:v):"";},holiS=ds=>{const v=HOLI[ds];return v?(Array.isArray(v)?v[1]:v):"";};
 const dow=d=>new Date(d+"T12:00:00").getDay();
 const fmtW=d=>d?`${fmt(d)}<span class="wk">(${WD[dow(d)]})</span>`:"—";
 /* 실측 시간 (고객과 약속한 시각, "14:00"). 날짜 옆에 붙여 보여 줌 */
@@ -240,7 +249,7 @@ function dayItems(ds){const out=[];
 function renderCal(){
   $("calTitle").textContent=`${calY}년 ${calM+1}월`;
   const first=new Date(calY,calM,1),start=new Date(first);start.setDate(1-first.getDay());
-  let h="일월화수목금토".split("").map(d=>`<div class="dow">${d}</div>`).join("");
+  let h="일월화수목금토".split("").map((d,k)=>`<div class="dow${k===0?" sun":""}">${d}</div>`).join("");
   const weeks=Math.ceil((first.getDay()+new Date(calY,calM+1,0).getDate())/7),ord={i:0,m:1,a:2,x:3};
   const wd=new Map(jobs.map(j=>[j.id,new Set(workDays(j))]));
   for(let w=0;w<weeks;w++){
@@ -260,8 +269,8 @@ function renderCal(){
       if(x.t==="m")return`<div class="ev m" ${pos(x.s,x.e,x.L)}><span class="evp">실측 </span>${j.m.time?`<span class="evt">${j.m.time} </span>`:""}${short(j)}</div>`;
       if(x.t==="a")return`<div class="ev a ${x.a.done?"done":""}" ${pos(x.s,x.e,x.L)}><span class="evp">AS </span>${short(j)}<span class="evc">${x.a.crew?` · ${esc(x.a.crew)}`:""}</span></div>`;
       return`<div class="ev x ${kc(j)}" ${pos(x.s,x.e,x.L)}>+${+x.x.people}명 ${short(j)}</div>`;}).join("");
-    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const we=k===0||k===6,n=dayItems(ds[k]).length;
-      return`<div class="day ${d.getMonth()!==calM?"other":""} ${ds[k]===TODAY?"today":""} ${we?"we":""} ${ds[k]===selDay?"sel":""}" style="grid-column:${k+1}" data-day="${ds[k]}" role="button" tabindex="0" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 일정 ${n}건"><span class="n">${d.getDate()}</span></div>`;}).join("")+ev+`</div>`;}
+    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const hn=holi(ds[k]),we=k===0||k===6||!!hn,n=dayItems(ds[k]).length;
+      return`<div class="day ${d.getMonth()!==calM?"other":""} ${ds[k]===TODAY?"today":""} ${we?"we":""}${k===0||hn?" red":""} ${ds[k]===selDay?"sel":""}" style="grid-column:${k+1}" data-day="${ds[k]}" role="button" tabindex="0" aria-label="${d.getMonth()+1}월 ${d.getDate()}일${hn?` ${esc(hn)}`:""} 일정 ${n}건"><div class="dh"><span class="n">${d.getDate()}</span>${hn?`<span class="hn" title="${esc(hn)}"><span class="hl">${esc(hn)}</span><span class="hs">${esc(holiS(ds[k]))}</span></span>`:""}</div></div>`;}).join("")+ev+`</div>`;}
   $("cal").innerHTML=h;
 }
 function openDay(ds){selDay=ds;
@@ -270,7 +279,7 @@ function openDay(ds){selDay=ds;
   const items=dayItems(ds),by=t=>items.filter(x=>x.t===t);
   const place=j=>sub(j)?`<small>${sub(j)}</small>`:"";
   const sec=(title,list,fn)=>list.length?`<div class="dsec"><h3>${title} <span class="hint">${list.length}곳</span></h3><ul class="dlist">${list.map(fn).join("")}</ul></div>`:"";
-  $("dayTitle").innerHTML=`${+ds.slice(5,7)}월 ${+ds.slice(8)}일 <span class="wk">(${WD[dow(ds)]})</span>`;
+  $("dayTitle").innerHTML=`${+ds.slice(5,7)}월 ${+ds.slice(8)}일 <span class="wk">(${WD[dow(ds)]})</span>${holi(ds)?` <span class="hol-tag">${esc(holi(ds))}</span>`:""}`;
   $("dayBody").innerHTML=(
     sec("시공",by("i"),x=>{const wd=workDays(x.j),k=wd.indexOf(ds)+1;
       const cr=crewOn(x.j,ds);
