@@ -202,6 +202,16 @@ body.crew-on #gnav,body.crew-on .subbar,body.crew-on #summary,body.crew-on #push
 .colorpick .sw{width:18px;height:18px;border-radius:50%;background:var(--chip)}
 .day.we{background:color-mix(in srgb,var(--bg) 60%,var(--line))}
 .day.we.other{background:var(--bg)}
+/* 빨간날: 일요일 · 공휴일 날짜는 빨간 글씨, 공휴일은 이름도 (휴대폰은 짧은 이름) */
+.cal .dow.sun{color:var(--late)}
+.day .dh{display:flex;align-items:center;gap:5px;min-width:0}
+.day.red .n{color:var(--late);font-weight:700}
+.day.red.other .n,.day.other .hn{opacity:.55}
+.day.today.red .n{color:var(--accent-fg)}
+.day .hn{font-size:11.5px;font-weight:600;color:var(--late);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.day .hn .hs{display:none}
+.hol-tag{font-size:13px;font-weight:700;color:var(--late);background:var(--late-bg);border-radius:4px;padding:1px 6px;vertical-align:2px}
+@media (max-width:560px){.day .dh{gap:2px}.day .hn{font-size:9.5px;letter-spacing:-.02em}.day .hn .hl{display:none}.day .hn .hs{display:inline}}
 /* 달력 크게: 날짜 칸을 키우고 글씨도 크게. 휴대폰에선 현장 이름만 */
 .cal .dow{font-size:13px;padding:8px}
 .cal .day{min-height:132px;padding:6px;gap:3px;cursor:pointer}
