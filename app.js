@@ -2176,10 +2176,12 @@ let userCrew="",crewAs="",mineLast="";const mineSt={},mineErr={};
 const metaCrew=u=>String((u&&u.user_metadata&&u.user_metadata.crew)||"").trim();
 /* 업데이트 13 (staff_roles): 계정마다 사장님이 '사무실 직원' 또는 '시공자(이름)'를 정함. 시공자 계정은 이 화면에 고정되고
    서버에서도 자기 현장의 시공 정보만 읽음(crew_jobs). 아직 안 정한 새 계정은 아무것도 못 봄. 업데이트 전에는 예전처럼 내 정보에서 고름 */
-let upd13=false,myRole="",myCrewName="",acctList=null,acctErr="",acctOk="",crewPoll=null;
+let upd13=false,myRole="",myCrewName="",acctList=null,acctErr="",acctOk="",crewPoll=null,upd17=null;
 const acctWait=()=>upd13&&!isAdmin&&myRole!=="crew"&&myRole!=="office";
 const crewLocked=()=>upd13&&!isAdmin&&myRole==="crew";
 const missing13=e=>/staff_roles|list_accounts|PGRST20|42P01|42883|schema cache/i.test(`${e.code} ${e.message}`);
+/* 업데이트 17: 관리자가 직원 계정마다 이름 적기 (set_account_name → 로그인 계정 정보의 name, 화면 위 ㅇㅇㅇ님) */
+const missing17=e=>/set_account_name|PGRST202|42883|schema cache/i.test(`${e.code} ${e.message}`);
 async function loadRole(){if(isAdmin){myRole="admin";return;}
   const {data,error}=await sb.from("staff_roles").select("role,crew").eq("user_id",uid);
   if(error){if(missing13(error))upd13=false;return;}
@@ -2187,6 +2189,8 @@ async function loadRole(){if(isAdmin){myRole="admin";return;}
 async function loadAccts(){if(!isAdmin)return;
   const {data,error}=await sb.rpc("list_accounts");
   if(error){if(missing13(error)){upd13=false;acctList=null;}}else{upd13=true;acctList=(data||[]).filter(a=>a&&a.id);}
+  if(upd13&&upd17===null){const r=await sb.rpc("set_account_name",{p_user:"00000000-0000-0000-0000-000000000000",p_name:""});
+    upd17=r.error?(missing17(r.error)?false:null):true;}
   if(loaded&&curTab==="home"&&!crewAs)renderHome();
   if(!$("nameSheet").hidden)$("nmCrew").innerHTML=nmCrewHtml();}
 function setCrewMode(){let pv="";try{pv=sessionStorage.getItem("nest-pv")||""}catch(e){}
@@ -2368,18 +2372,27 @@ function acctHtml(){
   if(!acctList)return`<h3>직원 계정</h3><p class="hint">불러오는 중…</p>`;
   const opts=a=>{const cur=a.role==="crew"?"c:"+a.crew:a.role||"",names=[...new Set([...CREW,...(a.crew?[a.crew]:[])])];
     return`<option value=""${cur?"":" selected"}>정하지 않음 (못 들어옴)</option><option value="office"${cur==="office"?" selected":""}>사무실 직원</option>${names.map(n=>`<option value="c:${esc(n)}"${cur==="c:"+n?" selected":""}>시공자 · ${esc(n)}</option>`).join("")}`;};
-  const row=a=>`<li class="ac-row" data-uid="${esc(a.id)}"><div class="ac-who"><b>${esc(a.name||a.email)}</b>${a.name?`<span class="hint">${esc(a.email)}</span>`:""}<span class="hint">${a.last_in?`마지막 로그인 ${fmt(ymdOf(a.last_in))}`:"아직 로그인 안 함"}</span></div>
-    ${a.admin?`<span class="tag ok">관리자</span>`:`<div class="ac-set">${a.role?"":`<span class="tag late">새 계정</span>`}<select data-acsel aria-label="${esc(a.email)} 쓰임">${opts(a)}</select><button class="btn sm" type="button" data-acsave>저장</button></div>`}
+  const nm=a=>upd17?`<input class="ac-name" data-acname value="${esc(a.name||"")}" maxlength="20" autocomplete="off" placeholder="이름 (예: 홍길동)" aria-label="${esc(a.email)} 이름">`:"";
+  const row=a=>`<li class="ac-row" data-uid="${esc(a.id)}"${a.admin?` data-admin="1"`:""}><div class="ac-who"><div class="ac-top"><b>${esc(a.name||a.email)}</b>${!a.admin&&!a.role?`<span class="tag late">새 계정</span>`:""}</div>${a.name?`<span class="hint">${esc(a.email)}</span>`:""}<span class="hint">${a.last_in?`마지막 로그인 ${fmt(ymdOf(a.last_in))}`:"아직 로그인 안 함"}</span></div>
+    ${a.admin?(upd17?`<div class="ac-set ac-nm">${nm(a)}<span class="tag ok">관리자</span><button class="btn sm" type="button" data-acsave>저장</button></div>`:`<span class="tag ok">관리자</span>`)
+      :`<div class="ac-set${upd17?" ac-nm":""}">${nm(a)}<select data-acsel aria-label="${esc(a.email)} 쓰임">${opts(a)}</select><button class="btn sm" type="button" data-acsave>저장</button></div>`}
     ${acctOk===a.id?`<p class="cd-ok ac-msg">✓ 저장했어요.</p>`:""}</li>`;
-  return`<h3>직원 계정</h3><p class="hint">로그인 계정마다 쓰임을 정해요. <b>사무실 직원</b>은 돈을 뺀 사무실 화면, <b>시공자</b>는 그 이름의 내 일정 화면만 열려요(다른 화면으로 못 넘어가요). 정하지 않은 새 계정은 로그인해도 아무것도 못 봐요. 계정은 Supabase → Authentication → Users에서 만들어요.</p>
+  return`<h3>직원 계정</h3><p class="hint">로그인 계정마다 ${upd17?"이름과 ":""}쓰임을 정해요. ${upd17?"이름은 그 사람 화면 위에 'ㅇㅇㅇ님'으로 보여요. ":""}<b>사무실 직원</b>은 돈을 뺀 사무실 화면, <b>시공자</b>는 그 이름의 내 일정 화면만 열려요(다른 화면으로 못 넘어가요). 정하지 않은 새 계정은 로그인해도 아무것도 못 봐요. 계정은 Supabase → Authentication → Users에서 만들어요.</p>
+    ${upd17===false?`<p class="hint ac-17">계정마다 이름을 적으려면 Supabase 업데이트 17을 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-17.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 Supabase → SQL Editor에 붙여넣고 Run 한 뒤, 이 창을 닫았다 다시 여세요.</p>`:""}
     <ul class="ac-list">${acctList.map(row).join("")}</ul>${acctErr?`<p class="err">${esc(acctErr)}</p>`:""}`;}
 document.addEventListener("click",async e=>{
   const sv=e.target.closest("[data-acsave]");
-  if(sv){const li=sv.closest("[data-uid]"),v=li.querySelector("[data-acsel]").value,role=v.startsWith("c:")?"crew":v||"none",crew=v.startsWith("c:")?v.slice(2):"";
-    sv.disabled=true;acctErr="";acctOk="";
-    const {data,error}=await sb.rpc("set_account",{p_user:li.dataset.uid,p_role:role,p_crew:crew});sv.disabled=false;
-    if(error||!data||!data.ok)acctErr=data&&data.why==="admin"?"관리자 계정은 바꿀 수 없어요.":data&&data.why==="crew"?"시공자 이름을 확인해 주세요.":"저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
-    else acctOk=li.dataset.uid;
+  if(sv){const li=sv.closest("[data-uid]"),id=li.dataset.uid,a=(acctList||[]).find(x=>x.id===id)||{},sel=li.querySelector("[data-acsel]"),ni=li.querySelector("[data-acname]");
+    sv.disabled=true;acctErr="";acctOk="";let bad="";
+    if(ni){const name=ni.value.trim().replace(/님$/,"").slice(0,20);
+      if(name!==(a.name||"")){const {data,error}=await sb.rpc("set_account_name",{p_user:id,p_name:name});
+        if(error&&missing17(error)){upd17=false;bad="이름을 적으려면 Supabase 업데이트 17을 먼저 해 주세요.";}
+        else if(error||!data||!data.ok)bad="이름을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+        else if(id===uid){userName=data.name||"";showWho();if(!$("nameSheet").hidden)$("nm-in").value=userName;}}}
+    if(!bad&&sel){const v=sel.value,role=v.startsWith("c:")?"crew":v||"none",crew=v.startsWith("c:")?v.slice(2):"";
+      const {data,error}=await sb.rpc("set_account",{p_user:id,p_role:role,p_crew:crew});
+      if(error||!data||!data.ok)bad=data&&data.why==="admin"?"관리자 계정은 바꿀 수 없어요.":data&&data.why==="crew"?"시공자 이름을 확인해 주세요.":"저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";}
+    sv.disabled=false;if(bad)acctErr=bad;else acctOk=id;
     await loadAccts();return;}
   if(e.target.closest("[data-acopen]")){openName();setTimeout(()=>{const l=document.querySelector("#nmCrew .ac-list");if(l)l.scrollIntoView({block:"center"});},300);return;}
   if(e.target.id==="acctRe"){e.target.disabled=true;await loadAll();}});
@@ -2445,7 +2458,7 @@ async function startApp(session){const id=session.user.id||"";
   if(!channel){channel=sb.channel("nest");["jobs","crew","files","job_money","checklists"].forEach(tb=>channel.on("postgres_changes",{event:"*",schema:"public",table:tb},loadAll));channel.subscribe();}
   if(!crewPoll)crewPoll=setInterval(()=>{if(!document.hidden&&!$("app").hidden&&(crewLocked()||acctWait()))loadAll();},180e3);
 }
-function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
+function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;upd17=null;myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("l-err").hidden=true;$("l-btn").disabled=true;
   const {error}=await sb.auth.signInWithPassword({email:$("l-email").value.trim(),password:$("l-pw").value});
   $("l-btn").disabled=false;
