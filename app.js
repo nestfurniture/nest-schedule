@@ -828,7 +828,7 @@ function renderExpenses(yms,E){
   $("exList").innerHTML=list.length?list.map(({x,n})=>`<tr data-ex="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(x.cat)}</td><td class="num push">${won(x.amount*n)}${n>1?` <small class="hint">${won(x.amount)} × ${n}달</small>`:""}</td>
     <td class="full">${x.repeat?`<span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span> `:""}${x.bank_id?`<span class="tag wait">통장</span> `:""}${esc(x.note)}</td></tr>`).join("")
     :`<tr><td colspan="4" class="hint">이 기간에 적은 지출이 없어요. 아래에서 추가해 주세요.</td></tr>`;}
-function fillExpForm(x){if(x&&x.cat===BUY_EXP){fillBuyForm(x);return;}expEdit=x?x.id:null;
+function fillExpForm(x){if(x&&x.cat===BUY_EXP){buyYm=x.day.slice(0,7);tab("buy");renderSales();return;}expEdit=x?x.id:null;
   $("ex-day").value=x?x.day:TODAY;$("ex-cat").value=x?x.cat:EXP_ETC[0];$("ex-amt").value=x?comma(x.amount):"";$("ex-note").value=x?x.note:"";
   $("ex-rep").checked=!!(x&&x.repeat);$("ex-until").value=x?x.until:"";$("ex-untilBox").hidden=!$("ex-rep").checked;
   $("ex-save").textContent=x?"고치기":"지출 추가";$("ex-formTitle").textContent=x?"지출 고치기":"지출 적기";$("ex-del").hidden=!x;$("ex-cancel").hidden=!x;$("ex-err").hidden=true;}
@@ -860,27 +860,29 @@ document.addEventListener("click",e=>{const r=e.target.closest("[data-year]");if
 ["sa","ex","rv","by"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};if($(k+"-m"))$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-month]");if(r){salesM=+r.dataset.month;renderSales();}});
 
-/* 03 매출 · 매입 › 매출: 업체별. 업체 = 현장마다 적는 '일 맡긴 곳'(jobs.i.co, 개인 고객이면 비움).
-   기간 · 매출(계약금액, 부가세 뺀 금액) · 기준 달(시공 시작한 달)은 손익과 같음. 업체 줄을 누르면 그 업체 현장이 펼쳐지고,
-   '업체 안 적음' 안에서는 현장마다 그 자리에서 업체를 적을 수 있음 */
+/* 03 매출 · 매입 › 매출: 업체(거래처)별. 업체 = 현장에 적은 '일 맡긴 곳'(jobs.i.co). 업체를 안 적은 현장은 현장 이름(고객명)으로 저절로 묶음:
+   이름 앞에 [OO디자인] · (OO디자인)이 있으면 그것, 아니면 고객명에서 '고객 · 고객님 · 님'을 뗀 이름. 그래서 현장에 계약금액만 적으면 따로 안 적어도 바로 들어감.
+   기간 · 매출(계약금액, 부가세 뺀 금액) · 기준 달(시공 시작한 달)은 손익과 같음. 줄을 누르면 그 업체 현장이 펼쳐지고, 업체를 안 적은 현장은 그 자리에서 다른 업체로 묶을 수 있음 */
 let rvOpen=new Set();
-const RV_NONE="__none";
+const custKey=j=>{const n=String(j.name||"").trim(),m=/^[\[(（【]\s*([^\]\)）】]{1,40}?)\s*[\]\)）】]/.exec(n);if(m)return m[1].trim();
+  return n.replace(/\s*(고객님|고객|님)\s*$/,"").trim()||"(이름 없음)";};
+const coOf=j=>j.i.co||custKey(j);
 function renderRev(sel,R){
   const list=sel.filter(j=>moneyOf(j.id).contract.amount>0),by=new Map(),amt=j=>moneyOf(j.id).contract.amount;
-  list.forEach(j=>{const k=j.i.co||"";if(!by.has(k))by.set(k,[]);by.get(k).push(j);});
-  const rows=[...by].map(([k,js])=>({k,js,r:js.reduce((a,j)=>a+amt(j),0)})).sort((a,b)=>(!a.k)-(!b.k)||b.r-a.r||a.k.localeCompare(b.k,"ko"));
-  const named=rows.filter(x=>x.k),top=named[0],none=rows.find(x=>!x.k),per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`;
+  list.forEach(j=>{const k=coOf(j);if(!by.has(k))by.set(k,[]);by.get(k).push(j);});
+  const rows=[...by].map(([k,js])=>({k,js,set:js.some(j=>j.i.co),r:js.reduce((a,j)=>a+amt(j),0)})).sort((a,b)=>b.r-a.r||a.k.localeCompare(b.k,"ko"));
+  const top=rows[0],auto=rows.filter(x=>!x.set).length,per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`;
   $("rvTiles").innerHTML=`<div class="tile"><small>매출 (${per})</small><b>${won(R)}</b><small>현장 ${list.length}곳 · 부가세 뺀 금액</small></div>
-    <div class="tile"><small>업체</small><b>${named.length}곳</b><small>${none?`업체 안 적은 현장 ${none.js.length}곳`:list.length?"모든 현장에 업체를 적었어요":"—"}</small></div>
-    ${top?`<div class="tile"><small>가장 많은 업체</small><b class="rv-top">${esc(top.k)}</b><small>${won(top.r)} · 매출의 ${pct(top.r,R)}</small></div>`:""}`;
+    <div class="tile"><small>업체 · 거래처</small><b>${rows.length}곳</b><small>${!rows.length?"—":auto?`${auto}곳은 업체 칸이 비어 고객명으로 묶음`:"모두 업체 칸으로 묶음"}</small></div>
+    ${top?`<div class="tile"><small>가장 많은 곳</small><b class="rv-top">${esc(top.k)}</b><small>${won(top.r)} · 매출의 ${pct(top.r,R)}</small></div>`:""}`;
   const max=Math.max(1,...rows.map(x=>x.r));
-  $("rvList").innerHTML=rows.length?rows.map(x=>{const key=x.k||RV_NONE,open=rvOpen.has(key);
-    const head=`<tr class="rv-row${open?" open":""}${x.k?"":" rv-none"}" data-rv="${esc(key)}" tabindex="0" aria-expanded="${open}"><td class="job"><b><span class="rv-car" aria-hidden="true">${open?"▾":"▸"}</span>${x.k?esc(x.k):"업체 안 적음"}</b>${x.k?"":`<small>개인 고객 등</small>`}<small class="m-only">${x.js.length}곳</small></td><td class="num d-only">${x.js.length}</td><td class="num" data-l="매출">${won(x.r)}</td><td class="num" data-l="비율">${pct(x.r,R)}</td><td class="barcell">${bar(x.r,max)}</td></tr>`;
+  $("rvList").innerHTML=rows.length?rows.map(x=>{const open=rvOpen.has(x.k);
+    const head=`<tr class="rv-row${open?" open":""}" data-rv="${esc(x.k)}" tabindex="0" aria-expanded="${open}"><td class="job"><b><span class="rv-car" aria-hidden="true">${open?"▾":"▸"}</span>${esc(x.k)}</b>${x.set?"":`<small class="rv-auto">고객명</small>`}<small class="m-only">${x.js.length}곳</small></td><td class="num d-only">${x.js.length}</td><td class="num" data-l="매출">${won(x.r)}</td><td class="num" data-l="비율">${pct(x.r,R)}</td><td class="barcell">${bar(x.r,max)}</td></tr>`;
     if(!open)return head;
     const js=[...x.js].sort((a,b)=>jobMonth(a).localeCompare(jobMonth(b))||a.name.localeCompare(b.name,"ko"));
-    return head+`<tr class="rv-jobs"><td colspan="5"><ul class="rv-jl">${js.map(j=>`<li><button type="button" class="linkish rv-jn" data-j="${esc(j.id)}">${esc(j.name)}</button><span class="hint rv-m">${+jobMonth(j).slice(5)}월</span><b class="num rv-a">${won(amt(j))}</b>${x.k?"":`<span class="rv-set"><input class="rv-co" data-rvco="${esc(j.id)}" list="coList" maxlength="40" autocomplete="off" placeholder="업체 적기" aria-label="${esc(j.name)} 업체"><button class="btn sm" type="button" data-rvsave="${esc(j.id)}">저장</button></span>`}</li>`).join("")}</ul></td></tr>`;}).join("")
+    return head+`<tr class="rv-jobs"><td colspan="5"><ul class="rv-jl">${js.map(j=>`<li><button type="button" class="linkish rv-jn" data-j="${esc(j.id)}">${esc(j.name)}</button><span class="hint rv-m">${+jobMonth(j).slice(5)}월</span><b class="num rv-a">${won(amt(j))}</b>${j.i.co?"":`<span class="rv-set"><input class="rv-co" data-rvco="${esc(j.id)}" list="coList" maxlength="40" autocomplete="off" placeholder="다른 업체로 묶기 (안 해도 돼요)" aria-label="${esc(j.name)} 업체"><button class="btn ghost sm" type="button" data-rvsave="${esc(j.id)}">묶기</button></span>`}</li>`).join("")}</ul></td></tr>`;}).join("")
     :`<tr><td colspan="5" class="hint">이 기간에 계약금액을 넣은 현장이 없어요.</td></tr>`;
-  $("rvNote").innerHTML=`업체는 현장 <b>수정</b>이나 <b>+ 현장 추가</b>에서 적어요(일 맡긴 곳, 개인 고객이면 비워 두기). 업체 줄을 누르면 그 업체 현장이 펼쳐져요. 매출은 계약금액(부가세 별도 계약은 부가세 뺀 금액)이고, 기준 달은 손익과 같이 시공을 시작한 달이에요.`;}
+  $("rvNote").innerHTML=`현장에 계약금액을 적으면 여기에 바로 들어와요. 현장의 <b>업체</b> 칸을 적었으면 그 업체로, 비어 있으면 고객명으로 묶어요(이름 앞에 [OO디자인]처럼 적었으면 그 이름으로). 여러 현장을 한 업체로 모으려면 현장 <b>수정</b>에서 업체를 적거나, 줄을 펼쳐 <b>묶기</b>를 누르세요. 매출은 계약금액(부가세 별도 계약은 부가세 뺀 금액)이고, 기준 달은 손익과 같이 시공을 시작한 달이에요.`;}
 const coNames=()=>[...new Set(jobs.map(j=>j.i.co).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));
 async function saveRvCo(jid){const j=jobs.find(x=>x.id===jid),inp=document.querySelector(`[data-rvco="${CSS.escape(jid)}"]`),b=document.querySelector(`[data-rvsave="${CSS.escape(jid)}"]`);
   const v=(inp&&inp.value||"").trim().slice(0,40);if(!j||!v){if(inp)inp.focus();return;}
@@ -892,53 +894,106 @@ document.addEventListener("keydown",e=>{if(e.key!=="Enter"||!e.target.closest)re
   if(e.target.matches&&e.target.matches("[data-rvco]")){e.preventDefault();saveRvCo(e.target.dataset.rvco);return;}
   const r=e.target.closest("tr[data-rv],tr[data-bym],tr[data-by]");if(r){e.preventDefault();r.click();}});
 
-/* 03 매출 · 매입 › 매입: 한 달에 한 번 그 달 자재·외주 매입을 사장님이 직접 적음.
-   expenses 표에 cat = '자재·외주 매입', day = 그 달 1일로 저장(업데이트 10 표 그대로, SQL 필요 없음). 거래처마다 나눠 적어도 됨.
-   월별 표 = 직접 적은 매입 + 현장에 적은 매입(있으면) = 손익의 매입과 같은 숫자 */
-let buyEdit=null,buyYm="";
+/* 03 매출 · 매입 › 매입: 한 달에 한 번 그 달 자재·외주 매입을 매입처마다 금액만 적음.
+   expenses 표에 cat = '자재·외주 매입', day = 그 달 1일, note = 매입처 이름으로 저장(업데이트 10 표 그대로, SQL 필요 없음).
+   매입처 목록도 같은 표에: 금액 0 · 매달(repeat) · note = 이름인 줄이 '목록에 올린 매입처'(isVmark). 금액이 0이라 합계에는 안 들어감.
+   목록에서 빼면 그 표시 줄만 지우고, 예전에 적은 매입은 그대로. 월별 표 = 직접 적은 매입 + 현장에 적은 매입 = 손익의 매입과 같은 숫자 */
+let buyYm="",bgDraft={},bgMsg="",bgErr="";
 const prevYM=()=>{const [y,m]=curYM().split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${pad(m-1)}`;};
+const koSort=(a,b)=>a.localeCompare(b,"ko");
+const isVmark=x=>x.cat===BUY_EXP&&x.repeat&&!x.amount;
+const buyEnt=()=>expenses.filter(x=>x.cat===BUY_EXP&&!isVmark(x));
+const buyVends=()=>[...new Set(expenses.filter(isVmark).map(x=>x.note.trim()).filter(Boolean))].sort(koSort);
+const buySugg=()=>{const have=new Set(buyVends());return[...new Set([...buyEnt().map(x=>x.note.trim()),...vendNames()])].filter(n=>n&&n.length<=30&&!have.has(n)).sort(koSort);};
+/* 적는 달: 고른 달, 없으면 지난 달(아직 안 적었으면) 아니면 이번 달 */
+const bgMonth=()=>buyYm||(buyEnt().some(x=>expIn(x,prevYM()))?curYM():prevYM());
+const bgEnts=(ym,n)=>buyEnt().filter(x=>!x.repeat&&x.day.slice(0,7)===ym&&x.note.trim()===n);
+const bgRep=(ym,n)=>buyEnt().filter(x=>x.repeat&&expIn(x,ym)&&x.note.trim()===n).reduce((a,x)=>a+x.amount,0);
+const moL=ym=>`${+ym.slice(5,7)}월`;
 function renderBuy(counted){
   $("byUpdate").hidden=pay09;$("byBody").hidden=!pay09;$("byFilt").hidden=!pay09;if(!pay09)return;
   if(buyYm&&+buyYm.slice(0,4)!==salesY)buyYm="";
-  const yms=yearMonths(salesY),rows=expenses.filter(x=>x.cat===BUY_EXP),cur=curYM(),pm=prevYM();
+  const yms=yearMonths(salesY),rows=buyEnt(),cur=curYM(),pm=prevYM(),gm=bgMonth();
   const ms=yms.map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{ym,k:k+1,d:expSum([ym],"buy"),n:rows.filter(x=>expIn(x,ym)).length,j:js.reduce((a,j)=>a+jobBuy(j),0),r:js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0)};});
-  const anyJ=ms.some(x=>x.j),D=ms.reduce((a,x)=>a+x.d,0),J=ms.reduce((a,x)=>a+x.j,0),R=ms.reduce((a,x)=>a+x.r,0),T=D+J;
-  const mo=ym=>`${+ym.slice(5)}월`,dOf=ym=>expSum([ym],"buy"),nOf=ym=>rows.filter(x=>expIn(x,ym)).length;
-  const mt=(ym,l)=>{const v=dOf(ym);return`<div class="tile${!v&&ym===pm?" warn":""}"><small>${l} (${mo(ym)})</small><b>${v?won(v):"아직 안 적음"}</b><small>${v?`${nOf(ym)}건 적음`:`<button class="linkish" type="button" data-bym="${ym}">${mo(ym)} 매입 적기</button>`}</small></div>`;};
+  const anyJ=ms.some(x=>x.j),J=ms.reduce((a,x)=>a+x.j,0),R=ms.reduce((a,x)=>a+x.r,0),T=ms.reduce((a,x)=>a+x.d,0)+J;
+  const dOf=ym=>expSum([ym],"buy"),nOf=ym=>rows.filter(x=>expIn(x,ym)).length;
+  const mt=(ym,l)=>{const v=dOf(ym);return`<div class="tile${!v&&ym===pm?" warn":""}"><small>${l} (${moL(ym)})</small><b>${v?won(v):"아직 안 적음"}</b><small>${v?`${nOf(ym)}곳 적음`:`<button class="linkish" type="button" data-bym="${ym}">${moL(ym)} 매입 적기</button>`}</small></div>`;};
   $("byTiles").innerHTML=`<div class="tile"><small>${salesY}년 매입</small><b>${won(T)}</b><small>${R?`매출의 ${pct(T,R)}`:"—"}${J?` · 현장 매입 ${won(J)} 포함`:""}</small></div>${mt(pm,"지난 달")}${mt(cur,"이번 달")}`;
   $("byHead").innerHTML=`<tr><th>월</th><th class="num">직접 적은 매입</th>${anyJ?`<th class="num">현장 매입</th><th class="num">합계</th>`:""}<th class="num">매출 대비</th><th></th></tr>`;
   const max=Math.max(1,...ms.map(x=>x.d+x.j));
   $("byMonths").innerHTML=ms.map(x=>{const t=x.d+x.j;
-    return`<tr data-bym="${x.ym}" tabindex="0" class="${t||x.ym===pm||x.ym===cur||x.ym===buyYm?"":"zero"}${x.ym===buyYm?" on":""}"><td class="job"><b>${x.k}월</b>${x.n?`<small>${x.n}건</small>`:x.ym===pm?` <span class="tag late">안 적음</span>`:""}</td><td class="num" data-l="직접 적은 매입">${x.d?won(x.d):"—"}</td>${anyJ?`<td class="num" data-l="현장 매입">${x.j?won(x.j):"—"}</td><td class="num" data-l="합계"><b>${t?won(t):"—"}</b></td>`:""}<td class="num" data-l="매출 대비">${x.r&&t?pct(t,x.r):"—"}</td><td class="barcell">${bar(t,max,"cost")}</td></tr>`;}).join("");
-  const shown=rows.filter(x=>buyYm?expIn(x,buyYm):yms.some(m=>expIn(x,m))).sort((a,b)=>b.day.localeCompare(a.day)||(b.note>a.note?-1:1));
-  $("byListTitle").innerHTML=buyYm?`${salesY}년 ${mo(buyYm)}에 적은 매입 <button class="linkish" type="button" id="byAll">1년 전체 보기</button>`:`${salesY}년에 적은 매입`;
-  $("byList").innerHTML=shown.length?shown.map(x=>`<tr data-by="${esc(x.id)}" tabindex="0"${x.id===buyEdit?` class="on"`:""}><td><span class="d">${mo(x.day.slice(0,7))}</span>${x.day.slice(8)!=="01"?` <small class="hint">${fmt(x.day)}</small>`:""}</td><td class="num push">${won(x.amount)}${x.repeat?` <span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span>`:""}</td><td class="full">${x.bank_id?`<span class="tag wait">통장</span> `:""}${x.note?esc(x.note):`<span class="hint">—</span>`}</td></tr>`).join("")
-    :`<tr><td colspan="3" class="hint">${buyYm?`${mo(buyYm)}에 적은 매입이 없어요. 위에서 적어 주세요.`:"이 해에 적은 매입이 없어요. 위에서 적어 주세요."}</td></tr>`;}
-function fillBuyForm(x){buyEdit=x?x.id:null;
-  $("by-month").value=x?x.day.slice(0,7):(buyYm||curYM());$("by-amt").value=x?comma(x.amount):"";$("by-note").value=x?x.note:"";
-  $("by-save").textContent=x?"고치기":"매입 추가";$("by-formTitle").textContent=x?"매입 고치기":"매입 적기";$("by-del").hidden=!x;$("by-cancel").hidden=!x;$("by-err").hidden=true;}
-async function saveBuy(){const ym=$("by-month").value,old=buyEdit?expenses.find(x=>x.id===buyEdit):null;
-  const err=t=>{$("by-err").textContent=t;$("by-err").hidden=false;};
-  if(!/^\d{4}-\d{2}$/.test(ym))return err("어느 달 매입인지 골라 주세요.");
-  const amount=toNum($("by-amt").value);if(!amount)return err("금액을 넣어 주세요.");
-  const row={day:old&&old.day.slice(0,7)===ym?old.day:`${ym}-01`,cat:BUY_EXP,amount,note:$("by-note").value.trim(),repeat:!!(old&&old.repeat),until:old&&old.repeat?old.until:""};
-  $("by-save").disabled=true;
-  const {data,error}=old?await sb.from("expenses").update(row).eq("id",old.id).select():await sb.from("expenses").insert(row).select();
-  $("by-save").disabled=false;if(error)return err("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");
-  const r=data&&data[0]?normExp(data[0]):null;if(r){expenses=expenses.filter(x=>x.id!==r.id);expenses.push(r);}
-  buyYm=ym;salesY=+ym.slice(0,4);fillBuyForm(null);renderSales();}
-async function delBuy(){if(!buyEdit)return;const gone=expenses.find(x=>x.id===buyEdit);const {error}=await sb.from("expenses").delete().eq("id",buyEdit);
-  if(error){$("by-err").textContent="지우지 못했어요. 다시 눌러 주세요.";$("by-err").hidden=false;return;}
-  expenses=expenses.filter(x=>x.id!==buyEdit);fillBuyForm(null);renderSales();
-  if(gone&&gone.bank_id)bankUnlinkExp(gone.bank_id,gone.id).then(()=>{renderBank();renderHome();});}
-$("by-save").onclick=saveBuy;$("by-del").onclick=delBuy;$("by-cancel").onclick=()=>{fillBuyForm(null);renderSales();};
-fillBuyForm(null);
-document.addEventListener("click",e=>{if(e.target.id==="byAll"){buyYm="";if(!buyEdit)$("by-month").value=curYM();renderSales();return;}
-  const r=e.target.closest("[data-by]");if(r){const x=expenses.find(o=>o.id===r.dataset.by);if(x){fillBuyForm(x);renderSales();$("by-form").scrollIntoView({behavior:"smooth",block:"center"});}return;}
+    return`<tr data-bym="${x.ym}" tabindex="0" class="${t||x.ym===pm||x.ym===cur||x.ym===gm?"":"zero"}${x.ym===gm?" on":""}"><td class="job"><b>${x.k}월</b>${x.n?`<small>${x.n}곳</small>`:x.ym===pm?` <span class="tag late">안 적음</span>`:""}</td><td class="num" data-l="직접 적은 매입">${x.d?won(x.d):"—"}</td>${anyJ?`<td class="num" data-l="현장 매입">${x.j?won(x.j):"—"}</td><td class="num" data-l="합계"><b>${t?won(t):"—"}</b></td>`:""}<td class="num" data-l="매출 대비">${x.r&&t?pct(t,x.r):"—"}</td><td class="barcell">${bar(t,max,"cost")}</td></tr>`;}).join("");
+  renderBg(gm);
+  const shown=rows.filter(x=>buyYm?expIn(x,buyYm):yms.some(m=>expIn(x,m))).sort((a,b)=>b.day.localeCompare(a.day)||koSort(a.note,b.note));
+  $("byListTitle").innerHTML=buyYm?`${+buyYm.slice(0,4)}년 ${moL(buyYm)}에 적은 매입 <button class="linkish" type="button" id="byAll">1년 전체 보기</button>`:`${salesY}년에 적은 매입`;
+  $("byList").innerHTML=shown.length?shown.map(x=>`<tr data-by="${esc(x.id)}" tabindex="0"><td><span class="d">${moL(x.day)}</span>${x.day.slice(8)!=="01"?` <small class="hint">${fmt(x.day)}</small>`:""}</td><td class="num push">${won(x.amount)}${x.repeat?` <span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span>`:""}</td><td class="full">${x.bank_id?`<span class="tag wait">통장</span> `:""}${x.note?esc(x.note):`<span class="hint">거래처 없음</span>`}</td></tr>`).join("")
+    :`<tr><td colspan="3" class="hint">${buyYm?`${moL(buyYm)}에 적은 매입이 없어요.`:"이 해에 적은 매입이 없어요."}</td></tr>`;}
+/* 매입 적기: 목록에 올린 매입처 + 그 달에 적은 곳을 줄마다 금액 칸으로. 고친 칸만 저장. 입력 중(칸에 커서)이면 다시 그리지 않음 */
+function renderBg(gm){
+  const box=$("bgList"),ae=document.activeElement,focusIn=!!(ae&&ae.dataset&&ae.dataset.bgn!==undefined&&box.contains(ae))&&box.dataset.gm===gm;
+  const vends=buyVends(),inMonth=buyEnt().filter(x=>expIn(x,gm)).map(x=>x.note.trim());
+  const extra=[...new Set(inMonth)].filter(n=>!vends.includes(n)).sort((a,b)=>(!a)-(!b)||koSort(a,b));
+  const names=[...vends,...extra],sum=names.reduce((a,n)=>a+bgEnts(gm,n).reduce((s,x)=>s+x.amount,0)+bgRep(gm,n),0);
+  $("bgTitle").textContent=`${+gm.slice(0,4)}년 ${moL(gm)} 매입 적기`;$("bg-month").value=gm;
+  $("bgSum").textContent=sum?`적은 합계 ${won(sum)}`:"";
+  if(!focusIn){box.dataset.gm=gm;
+    box.innerHTML=names.length?names.map(n=>{const v=bgEnts(gm,n).reduce((a,x)=>a+x.amount,0),key=`${gm}|${n}`,d=bgDraft[key],reg=vends.includes(n),rep=bgRep(gm,n);
+      return`<li class="bg-row${d!==undefined&&toNum(d)!==v?" dirty":""}"><span class="bg-n">${n?esc(n):"거래처 없음"}${reg||!n?"":` <small class="hint">이 달만</small>`}</span><input class="won bg-amt" inputmode="numeric" data-bgn="${esc(n)}" value="${esc(d!==undefined?d:v?comma(v):"")}" placeholder="0" autocomplete="off" aria-label="${esc(n||"거래처 없음")} ${moL(gm)} 매입 금액">${rep?`<small class="hint bg-rep">+ 매달 ${won(rep)}</small>`:""}${reg?`<button type="button" class="bg-x" data-bgx="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">빼기</button>`:n?`<button type="button" class="bg-x" data-bgreg="${esc(n)}">목록에 넣기</button>`:""}</li>`;}).join("")
+      :`<li class="none">아직 올린 매입처가 없어요. 아래에서 매입처를 넣어 두면 달마다 금액만 적으면 돼요.</li>`;}
+  const dirty=Object.keys(bgDraft).filter(k=>k.startsWith(gm+"|")&&toNum(bgDraft[k])!==bgEnts(gm,k.slice(gm.length+1)).reduce((a,x)=>a+x.amount,0)).length;
+  $("bg-save").textContent=dirty?`저장 (${dirty}곳)`:"저장";$("bg-save").disabled=!names.length;
+  $("bg-ok").textContent=bgMsg;$("bg-ok").hidden=!bgMsg;$("bg-err").textContent=bgErr;$("bg-err").hidden=!bgErr;
+  const sg=buySugg();$("bgSugg").innerHTML=sg.map(n=>`<option value="${esc(n)}">`).join("");
+  $("bgSuggBox").hidden=!sg.length;
+  $("bgSuggBox").innerHTML=sg.length?`<small class="hint">앱에 적혀 있는 거래처예요. 누르면 목록에 들어가요.</small><div class="bg-chips">${sg.slice(0,30).map(n=>`<button type="button" class="chip" data-bgreg="${esc(n)}">${esc(n)} +</button>`).join("")}${sg.length>1?`<button type="button" class="chip on" data-bgall>모두 넣기</button>`:""}</div>`:"";}
+async function bgDel(x){const {error}=await sb.from("expenses").delete().eq("id",x.id);if(error)throw error;
+  expenses=expenses.filter(o=>o.id!==x.id);if(x.bank_id)bankUnlinkExp(x.bank_id,x.id).then(()=>{renderBank();renderHome();});}
+async function saveBg(){const gm=bgMonth(),inputs=[...document.querySelectorAll("#bgList [data-bgn]")];bgErr="";bgMsg="";
+  if(document.activeElement&&$("bgList").contains(document.activeElement))document.activeElement.blur();
+  $("bg-save").disabled=true;let n=0,bad=0;
+  for(const inp of inputs){const name=inp.dataset.bgn,v=toNum(inp.value),ents=bgEnts(gm,name),cur=ents.reduce((a,x)=>a+x.amount,0),key=`${gm}|${name}`;
+    if(v===cur){delete bgDraft[key];continue;}
+    try{
+      if(v>0&&ents.length){const {data,error}=await sb.from("expenses").update({amount:v}).eq("id",ents[0].id).select();if(error)throw error;
+        const r=data&&data[0]?normExp(data[0]):{...ents[0],amount:v};expenses=expenses.map(x=>x.id===r.id?r:x);for(const x of ents.slice(1))await bgDel(x);}
+      else if(v>0){const {data,error}=await sb.from("expenses").insert({day:`${gm}-01`,cat:BUY_EXP,amount:v,note:name,repeat:false,until:""}).select();if(error)throw error;
+        if(data&&data[0])expenses.push(normExp(data[0]));}
+      else for(const x of ents)await bgDel(x);
+      delete bgDraft[key];n++;}catch(e){bad++;}}
+  buyYm=gm;if(+gm.slice(0,4)!==salesY){salesY=+gm.slice(0,4);salesM=0;}
+  bgErr=bad?"일부를 저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.":"";bgMsg=bad?"":n?`✓ ${moL(gm)} 매입 ${n}곳을 저장했어요.`:"바뀐 금액이 없어요.";
+  renderSales();}
+async function bgReg(list){const have=new Set(buyVends()),add=[...new Set(list.map(n=>String(n||"").trim().slice(0,30)).filter(n=>n&&!have.has(n)))];bgErr="";bgMsg="";
+  if(!add.length){renderSales();return;}
+  const {data,error}=await sb.from("expenses").insert(add.map(n=>({day:`${curYM()}-01`,cat:BUY_EXP,amount:0,note:n,repeat:true,until:""}))).select();
+  if(error){bgErr="매입처를 넣지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";renderSales();return;}
+  (data||[]).forEach(r=>{const x=normExp(r);expenses=expenses.filter(o=>o.id!==x.id);expenses.push(x);});
+  bgMsg=`✓ ${add.length>1?`매입처 ${add.length}곳을`:`${add[0]}을(를)`} 목록에 넣었어요.`;renderSales();}
+async function bgUnreg(name){bgErr="";bgMsg="";
+  try{for(const x of expenses.filter(o=>isVmark(o)&&o.note.trim()===name))await bgDel(x);bgMsg=`${name}을(를) 목록에서 뺐어요. 예전에 적은 매입은 그대로예요.`;}
+  catch(e){bgErr="목록에서 빼지 못했어요. 다시 눌러 주세요.";}
+  renderSales();}
+$("bg-save").onclick=saveBg;
+$("bg-month").addEventListener("change",e=>{const v=e.target.value;if(!/^\d{4}-\d{2}$/.test(v))return;buyYm=v;bgMsg="";bgErr="";if(+v.slice(0,4)!==salesY){salesY=+v.slice(0,4);salesM=0;}renderSales();});
+$("bg-addBtn").onclick=()=>{const v=$("bg-new").value.trim();if(!v){$("bg-new").focus();return;}$("bg-new").value="";bgReg([v]);};
+$("bg-new").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("bg-addBtn").click();}});
+document.addEventListener("input",e=>{const el=e.target;if(!el.dataset||el.dataset.bgn===undefined)return;const gm=$("bgList").dataset.gm;bgDraft[`${gm}|${el.dataset.bgn}`]=el.value;bgMsg="";
+  const v=bgEnts(gm,el.dataset.bgn).reduce((a,x)=>a+x.amount,0);el.closest(".bg-row").classList.toggle("dirty",toNum(el.value)!==v);
+  const dirty=Object.keys(bgDraft).filter(k=>k.startsWith(gm+"|")&&toNum(bgDraft[k])!==bgEnts(gm,k.slice(gm.length+1)).reduce((a,x)=>a+x.amount,0)).length;
+  $("bg-save").textContent=dirty?`저장 (${dirty}곳)`:"저장";$("bg-ok").hidden=true;});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.bgn!==undefined){e.preventDefault();const all=[...document.querySelectorAll("#bgList [data-bgn]")],k=all.indexOf(e.target);if(all[k+1])all[k+1].focus();else saveBg();}});
+document.addEventListener("click",e=>{if(e.target.id==="byAll"){buyYm="";renderSales();return;}
+  const x=e.target.closest("[data-bgx]");if(x){bgUnreg(x.dataset.bgx);return;}
+  if(e.target.closest("[data-bgall]")){bgReg(buySugg());return;}
+  const g=e.target.closest("[data-bgreg]");if(g){bgReg([g.dataset.bgreg]);return;}
+  const r=e.target.closest("[data-by]");if(r){const it=expenses.find(o=>o.id===r.dataset.by);if(!it)return;
+    buyYm=it.repeat?bgMonth():it.day.slice(0,7);renderSales();$("bgTitle").scrollIntoView({behavior:"smooth",block:"start"});
+    const inp=document.querySelector(`#bgList [data-bgn="${CSS.escape(it.note.trim())}"]`);if(inp)setTimeout(()=>inp.focus({preventScroll:true}),350);return;}
   const m=e.target.closest("[data-bym]");if(m){const ym=m.dataset.bym,tile=m.tagName!=="TR";
     if(+ym.slice(0,4)!==salesY){salesY=+ym.slice(0,4);salesM=0;}
-    buyYm=!tile&&buyYm===ym?"":ym;if(!buyEdit)$("by-month").value=buyYm||curYM();renderSales();
-    if(buyYm){$("by-formTitle").scrollIntoView({behavior:"smooth",block:"start"});if(tile)setTimeout(()=>$("by-amt").focus({preventScroll:true}),350);}}});
+    buyYm=!tile&&buyYm===ym?"":ym;bgMsg="";bgErr="";renderSales();
+    $("bgTitle").scrollIntoView({behavior:"smooth",block:"start"});
+    if(tile){const f=document.querySelector("#bgList [data-bgn]");if(f)setTimeout(()=>f.focus({preventScroll:true}),350);}}});
 
 /* 견적서 (관리자). 앱에서 품목을 넣어 작성 → 미리보기·인쇄(PDF) → 고객에게 링크(est.html?t=열쇠) → 계약으로 확정하면 계약금액·입금 일정이 수금·결산에 들어감.
    같은 견적의 2차·3차는 base(처음 견적 id)로 묶음. 회사 정보·도장과 단가표는 est_conf */
@@ -2065,7 +2120,7 @@ function backupSheets(){
       rows:list.flatMap(j=>jobCosts(j).map(x=>[j.name,x.cat,x.v||"",x.amount,x.note,x.d||"",x.due||"",x.got||"",isVend(x)?OX(x.paid):"",x.paidOn||""]))});
     if(pay08)sheets.push(...wageSheets());
     if(expenses.length)sheets.push({name:"지출",cols:[["날짜",12,"d"],["항목",14,"s"],["금액",14,"w"],["메모",30,"s"],["매달 반복",9,"s"],["반복 끝",9,"s"]],
-      rows:[...expenses].sort((a,b)=>a.day.localeCompare(b.day)).map(x=>[x.day,x.cat,x.amount,x.note,OX(x.repeat),x.until])});
+      rows:expenses.filter(x=>!isVmark(x)).sort((a,b)=>a.day.localeCompare(b.day)).map(x=>[x.day,x.cat,x.amount,x.note,OX(x.repeat),x.until])});
     if(bankTx.length){const mb=bankMulti(),BZ=bizMap();sheets.push({name:"통장 내역",cols:[["날짜",12,"d"],["시각",7,"s"],...(mb?[["사업자",10,"s"]]:[]),["계좌",14,"s"],["입출금",7,"s"],["금액",14,"w"],["잔액",14,"w"],["내용",22,"s"],["내용 2",22,"s"],["처리",8,"s"],["어디로",34,"s"]],
       rows:[...bankTx].sort((a,b)=>(a.day+a.at).localeCompare(b.day+b.at)).map(t=>[t.day,t.at,...(mb?[BZ[txCorp(t)]||fmtCorp(txCorp(t))]:[]),acctLbl(t.acct),t.dir==="in"?"입금":"출금",t.amount,t.balance??"",txWho(t),[t.r2,t.r3,t.r4,t.memo].filter(x=>x&&x!==txWho(t)).join(" · "),{new:"확인 전",done:"처리함",skip:"건너뜀"}[t.status],(t.link&&t.link.l)||t.note||""])});}
     const ys=[...new Set([...jobs.map(j=>jobMonth(j).slice(0,4)),...expenses.map(x=>x.day.slice(0,4))].filter(Boolean))].sort(),fin=[];
