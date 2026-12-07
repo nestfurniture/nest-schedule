@@ -828,7 +828,23 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 .rv-tbl tr.rv-row{cursor:pointer}
 @media (hover:hover){.rv-tbl tr.rv-row:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}}
 .rv-car{display:inline-block;width:1.1em;color:var(--muted);font-weight:400}
-.rv-tbl tr.rv-none td.job b{color:var(--muted)}
+.rv-auto{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.bg-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bg-top label{max-width:200px}
+.bg-sum{font-weight:700;font-size:14px}
+.bg-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.bg-row{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.bg-row .bg-n{flex:1 1 90px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.bg-row .bg-amt{flex:0 1 150px;width:150px;min-width:110px;text-align:right}
+.bg-row.dirty .bg-amt{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+.bg-row .bg-x{border:0;background:none;color:var(--muted);font-size:13px;padding:6px 4px;cursor:pointer}
+.bg-row .bg-x:hover{color:var(--accent)}
+.bg-row .bg-rep{flex-basis:100%;text-align:right}
+.bg-list .none{padding:12px 0;color:var(--muted);font-size:14px}
+.bg-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bg-add input{flex:1 1 200px;max-width:320px}
+.bg-sugg{display:grid;gap:6px}
+.bg-chips{display:flex;flex-wrap:wrap;gap:6px}
 .rv-tbl tr.rv-jobs td{padding-top:0;border-top:0;flex-basis:100%}
 .rv-jl{list-style:none;margin:0;padding:2px 0 10px 1.1em;display:grid;gap:8px}
 .rv-jl li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:14px}
@@ -1510,16 +1526,16 @@ tbody tr:hover{background:var(--bg)}
       <div class="tiles" id="byTiles"></div>
       <h3>월별 매입</h3>
       <div class="tbl stack two"><table><thead id="byHead"></thead><tbody id="byMonths"></tbody></table></div>
-      <h3 id="by-formTitle">매입 적기</h3>
-      <div class="ex-form" id="by-form">
-        <div class="ex-grid">
-          <label>달<input type="month" id="by-month"></label>
-          <label>금액(원)<input class="won" inputmode="numeric" id="by-amt" placeholder="0"></label>
-          <label class="note">거래처 · 메모 <small class="hint">(안 적어도 돼요)</small><input id="by-note" list="vendList" placeholder="예: OO목재, 11월 자재 합계"></label>
-        </div>
-        <div class="err" id="by-err" hidden></div>
-        <div class="ex-btns"><button class="btn sm" type="button" id="by-save">매입 추가</button><button class="btn ghost sm" type="button" id="by-cancel" hidden>취소</button><button class="btn del sm" type="button" id="by-del" hidden>삭제</button></div>
-        <p class="hint" style="margin:0">한 달에 한 번, 그 달 자재·외주 매입 합계를 적어요. 거래처마다 나눠 적어도 되고, 한 줄로 합계만 적어도 돼요. 위 표에서 달을 누르면 그 달로 맞춰져요. 적은 줄을 누르면 고치거나 지울 수 있어요. 시공자 일당은 시공비로 따로 계산되니 여기 적지 않아요.</p>
+      <h3 id="bgTitle">매입 적기</h3>
+      <div class="ex-form bg-form" id="bg-form">
+        <div class="bg-top"><label>달<input type="month" id="bg-month"></label><span class="bg-sum" id="bgSum"></span></div>
+        <ul class="bg-list" id="bgList"></ul>
+        <div class="err" id="bg-err" hidden></div>
+        <div class="ex-btns"><button class="btn sm" type="button" id="bg-save">저장</button><span class="cd-ok" id="bg-ok" hidden></span></div>
+        <div class="bg-add"><input id="bg-new" list="bgSugg" maxlength="30" autocomplete="off" placeholder="매입처 이름 (예: OO목재)" aria-label="새 매입처 이름"><button class="btn ghost sm" type="button" id="bg-addBtn">+ 매입처 넣기</button></div>
+        <datalist id="bgSugg"></datalist>
+        <div class="bg-sugg" id="bgSuggBox" hidden></div>
+        <p class="hint" style="margin:0">매입처를 목록에 올려 두면 달마다 금액만 적고 <b>저장</b>하면 돼요(칸에서 엔터를 누르면 다음 칸으로). 금액을 지우고 저장하면 그 달 매입이 지워져요. <b>빼기</b>는 목록에서만 빼고, 예전에 적은 매입은 그대로예요. 위 표에서 달을 누르면 그 달을 적어요. 시공자 일당은 시공비로 따로 계산되니 여기 적지 않아요.</p>
       </div>
       <h3 id="byListTitle">적은 매입</h3>
       <div class="tbl stack"><table><thead><tr><th>달</th><th class="num">금액</th><th>거래처 · 메모</th></tr></thead><tbody id="byList"></tbody></table></div>
