@@ -21,6 +21,15 @@ function fmtTel(v){const t=String(v||"").trim(),d=t.replace(/\D/g,"");if(!/^[\d\
 const telNum=v=>{const m=String(v||"").match(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/);return m?m[0].replace(/\D/g,""):"";};
 const telBtns=v=>{const n=telNum(v);return n?`<a class="btn ghost sm" href="tel:${n}">전화</a><a class="btn ghost sm" href="sms:${n}">문자</a>`:"";};
 const WD="일월화수목금토";
+/* 빨간날 (공휴일 · 대체공휴일 · 선거일). 한국천문연구원 월력요항 기준, 2028년은 예정. 해마다 새 해 줄을 더하고, 임시공휴일이 정해지면 넣기.
+   값: 이름 또는 [이름, 휴대폰 달력에 쓸 짧은 이름] */
+const HOLI=(()=>{const o={},S="대체공휴일",add=(y,list)=>list.split(";").forEach(p=>{const [md,...nm]=p.trim().split(" ");const v=nm.join(" ");o[`${y}-${md}`]=v.includes("|")?v.split("|"):v;});
+  add(2025,"01-01 신정;01-27 임시공휴일|임시;01-28 설날;01-29 설날;01-30 설날;03-01 삼일절;03-03 "+S+"|대체;05-05 어린이날 · 부처님오신날|어린이;05-06 "+S+"|대체;06-03 대통령선거|선거;06-06 현충일;08-15 광복절;10-03 개천절;10-05 추석;10-06 추석;10-07 추석;10-08 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  add(2026,"01-01 신정;02-16 설날;02-17 설날;02-18 설날;03-01 삼일절;03-02 "+S+"|대체;05-01 노동절;05-05 어린이날|어린이;05-24 부처님오신날|부처님;05-25 "+S+"|대체;06-03 지방선거|선거;06-06 현충일;07-17 제헌절;08-15 광복절;08-17 "+S+"|대체;09-24 추석;09-25 추석;09-26 추석;10-03 개천절;10-05 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  add(2027,"01-01 신정;02-06 설날;02-07 설날;02-08 설날;02-09 "+S+"|대체;03-01 삼일절;05-01 노동절;05-03 "+S+"|대체;05-05 어린이날|어린이;05-13 부처님오신날|부처님;06-06 현충일;07-17 제헌절;07-19 "+S+"|대체;08-15 광복절;08-16 "+S+"|대체;09-14 추석;09-15 추석;09-16 추석;10-03 개천절;10-04 "+S+"|대체;10-09 한글날;10-11 "+S+"|대체;12-25 성탄절;12-27 "+S+"|대체");
+  add(2028,"01-01 신정;01-26 설날;01-27 설날;01-28 설날;03-01 삼일절;04-12 국회의원선거|선거;05-01 노동절;05-02 부처님오신날|부처님;05-05 어린이날|어린이;06-06 현충일;07-17 제헌절;08-15 광복절;10-02 추석;10-03 추석 · 개천절|추석;10-04 추석;10-05 "+S+"|대체;10-09 한글날;12-25 성탄절");
+  return o;})();
+const holi=ds=>{const v=HOLI[ds];return v?(Array.isArray(v)?v[0]:v):"";},holiS=ds=>{const v=HOLI[ds];return v?(Array.isArray(v)?v[1]:v):"";};
 const dow=d=>new Date(d+"T12:00:00").getDay();
 const fmtW=d=>d?`${fmt(d)}<span class="wk">(${WD[dow(d)]})</span>`:"—";
 /* 실측 시간 (고객과 약속한 시각, "14:00"). 날짜 옆에 붙여 보여 줌 */
@@ -169,7 +178,7 @@ function qHit(j){const q=boardQ.trim().toLowerCase();if(!q)return true;
   if([j.name,j.item,j.addr,j.i.tel,...crewAll(j),...j.i.mgr].join(" ").toLowerCase().includes(q))return true;
   const d=q.replace(/[^\d]/g,"");return d.length>=3&&d.length===q.replace(/[\s-]/g,"").length&&[j.i.tel,...j.i.mgr].some(t=>String(t||"").replace(/\D/g,"").includes(d));}
 function render(){renderBoard();
-  renderCal();renderCrew();renderAs();
+  renderCal();renderAs();
   if(isAdmin){renderPay();renderVend();renderSales();renderWage();renderEst();renderBank();}
   $("vendList").innerHTML=isAdmin?vendNames().map(n=>`<option value="${esc(n)}">`).join(""):"";
   renderHome();
@@ -240,7 +249,7 @@ function dayItems(ds){const out=[];
 function renderCal(){
   $("calTitle").textContent=`${calY}년 ${calM+1}월`;
   const first=new Date(calY,calM,1),start=new Date(first);start.setDate(1-first.getDay());
-  let h="일월화수목금토".split("").map(d=>`<div class="dow">${d}</div>`).join("");
+  let h="일월화수목금토".split("").map((d,k)=>`<div class="dow${k===0?" sun":""}">${d}</div>`).join("");
   const weeks=Math.ceil((first.getDay()+new Date(calY,calM+1,0).getDate())/7),ord={i:0,m:1,a:2,x:3};
   const wd=new Map(jobs.map(j=>[j.id,new Set(workDays(j))]));
   for(let w=0;w<weeks;w++){
@@ -260,8 +269,8 @@ function renderCal(){
       if(x.t==="m")return`<div class="ev m" ${pos(x.s,x.e,x.L)}><span class="evp">실측 </span>${j.m.time?`<span class="evt">${j.m.time} </span>`:""}${short(j)}</div>`;
       if(x.t==="a")return`<div class="ev a ${x.a.done?"done":""}" ${pos(x.s,x.e,x.L)}><span class="evp">AS </span>${short(j)}<span class="evc">${x.a.crew?` · ${esc(x.a.crew)}`:""}</span></div>`;
       return`<div class="ev x ${kc(j)}" ${pos(x.s,x.e,x.L)}>+${+x.x.people}명 ${short(j)}</div>`;}).join("");
-    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const we=k===0||k===6,n=dayItems(ds[k]).length;
-      return`<div class="day ${d.getMonth()!==calM?"other":""} ${ds[k]===TODAY?"today":""} ${we?"we":""} ${ds[k]===selDay?"sel":""}" style="grid-column:${k+1}" data-day="${ds[k]}" role="button" tabindex="0" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 일정 ${n}건"><span class="n">${d.getDate()}</span></div>`;}).join("")+ev+`</div>`;}
+    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const hn=holi(ds[k]),we=k===0||k===6||!!hn,n=dayItems(ds[k]).length;
+      return`<div class="day ${d.getMonth()!==calM?"other":""} ${ds[k]===TODAY?"today":""} ${we?"we":""}${k===0||hn?" red":""} ${ds[k]===selDay?"sel":""}" style="grid-column:${k+1}" data-day="${ds[k]}" role="button" tabindex="0" aria-label="${d.getMonth()+1}월 ${d.getDate()}일${hn?` ${esc(hn)}`:""} 일정 ${n}건"><div class="dh"><span class="n">${d.getDate()}</span>${hn?`<span class="hn" title="${esc(hn)}"><span class="hl">${esc(hn)}</span><span class="hs">${esc(holiS(ds[k]))}</span></span>`:""}</div></div>`;}).join("")+ev+`</div>`;}
   $("cal").innerHTML=h;
 }
 function openDay(ds){selDay=ds;
@@ -270,7 +279,7 @@ function openDay(ds){selDay=ds;
   const items=dayItems(ds),by=t=>items.filter(x=>x.t===t);
   const place=j=>sub(j)?`<small>${sub(j)}</small>`:"";
   const sec=(title,list,fn)=>list.length?`<div class="dsec"><h3>${title} <span class="hint">${list.length}곳</span></h3><ul class="dlist">${list.map(fn).join("")}</ul></div>`:"";
-  $("dayTitle").innerHTML=`${+ds.slice(5,7)}월 ${+ds.slice(8)}일 <span class="wk">(${WD[dow(ds)]})</span>`;
+  $("dayTitle").innerHTML=`${+ds.slice(5,7)}월 ${+ds.slice(8)}일 <span class="wk">(${WD[dow(ds)]})</span>${holi(ds)?` <span class="hol-tag">${esc(holi(ds))}</span>`:""}`;
   $("dayBody").innerHTML=(
     sec("시공",by("i"),x=>{const wd=workDays(x.j),k=wd.indexOf(ds)+1;
       const cr=crewOn(x.j,ds);
@@ -514,32 +523,6 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-jv]");if(!
   if(!$("daySheet").hidden)closeDay();openView(j);});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("jobSheet").hidden){e.stopImmediatePropagation();closeView();}},true);
 
-/* 시공자별 일정판 */
-const mondayOf=d=>{const w=dow(d);return addDays(d,w===0?-6:1-w);};
-let crewStart=mondayOf(TODAY);
-const crewSpan=()=>window.matchMedia("(min-width:900px)").matches?14:7;
-function renderCrew(){
-  const n=crewSpan(),days=[...Array(n)].map((_,k)=>addDays(crewStart,k)),from=days[0],to=days[n-1];
-  $("crewTitle").innerHTML=`${fmtW(from)} ~ ${fmtW(to)}`;
-  const m=crewMap(from,to);
-  const names=[...new Set([...CREW,...jobs.flatMap(crewAll),...jobs.flatMap(j=>j.f.as.map(a=>a.crew)).filter(Boolean)])];
-  const rows=names.map(nm=>[nm,esc(nm)]);if(m[""])rows.push(["",`<span class="tag late">미배정</span>`]);
-  if(!rows.length){$("crewgrid").innerHTML=`<div class="empty">등록된 시공자가 없어요. 현장 수정 화면의 '명단에 추가'로 시공자를 넣어 주세요.</div>`;$("crewNote").textContent="";return;}
-  const cls=d=>[dow(d)%6===0?"we":"",d===TODAY?"today":""].join(" ");
-  const chip=(x,named)=>x.t==="i"
-    ?`<div class="ev i ${kc(x.j)} ${named?"":"none"}" title="${esc(x.j.name)} 시공">${short(x.j)}</div>`
-    :`<div class="ev a ${x.a.done?"done":""}" title="${esc(x.j.name)} AS ${esc(x.a.note)}">AS ${short(x.j)}</div>`;
-  let clashN=0;
-  const body=rows.map(([key,label])=>{const r=m[key]||{};const busyDays=Object.keys(r).length;
-    return`<tr><th class="nm" scope="row">${label}${key&&busyDays?`<small>${busyDays}일</small>`:""}</th>${days.map(d=>{const it=r[d]||[];const c=key&&clashAt(it);if(c)clashN++;
-      return`<td class="${cls(d)} ${c?"clash":""}" ${it.length?`data-day="${d}" tabindex="0" role="button" aria-label="${esc(key||"미배정")} ${fmt(d)} 일정 ${it.length}건"`:""}>${it.map(x=>chip(x,!!key)).join("")}${c?`<span class="clash-tag">겹침</span>`:""}</td>`}).join("")}</tr>`}).join("");
-  $("crewgrid").innerHTML=`<table><thead><tr><th class="nm">시공자</th>${days.map(d=>`<th class="${cls(d)}"><span class="d">${fmt(d)}</span> <span class="wk">${WD[dow(d)]}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
-  $("crewNote").innerHTML=clashN?`<span class="tag late">이 기간 겹침 ${clashN}칸</span> 같은 날 한 사람이 두 현장에 잡혀 있어요. 시공자는 현장 목록에서 그 현장을 눌러 바꿔 주세요.`:"이 기간에는 겹치는 일정이 없어요.";
-}
-$("crewPrev").onclick=()=>{crewStart=addDays(crewStart,-crewSpan());renderCrew()};
-$("crewNext").onclick=()=>{crewStart=addDays(crewStart,crewSpan());renderCrew()};
-$("crewToday").onclick=()=>{crewStart=mondayOf(TODAY);renderCrew()};
-let rsT;window.addEventListener("resize",()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(curTab==="crew")renderCrew()},150)});
 
 /* 수금 (관리자) */
 function dueTag(p){if(!p.due)return`<span class="tag wait">날짜 미정</span>`;const n=dayDiff(TODAY,p.due);
@@ -1483,11 +1466,11 @@ document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!
   tab(v);if(v==="board")render();if(v==="wage")renderWage();window.scrollTo({top:0});});
 
 /* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급. 세부 화면은 화면 위 탭.
-   분류마다 마지막에 본 탭을 기억함. 관리자가 아니면 01 · 02만. 진행 흐름 탭은 2026-12-07에 뺌(단계는 현장 보기 · 오늘 할 일에 그대로) */
-const GROUPS={home:["home"],site:["cal","board","as","crew"],fin:["sales","exp","est"],money:["pay","wage","vend","bank"]};
+   분류마다 마지막에 본 탭을 기억함. 관리자가 아니면 01 · 02만. 진행 흐름 · 시공자별 탭은 2026-12-07에 뺌(단계는 현장 보기 · 오늘 할 일에 그대로) */
+const GROUPS={home:["home"],site:["cal","board","as"],fin:["sales","exp","est"],money:["pay","wage","vend","bank"]};
 const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 매입",money:"04 수금 · 지급"};
-const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",crew:"시공자별",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
-const STAFF_VIEWS=["home","board","cal","crew","as"];
+const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
+const STAFF_VIEWS=["home","board","cal","as"];
 const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEWS.includes(v));
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
@@ -1498,7 +1481,6 @@ function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hid
   Object.keys(GROUPS).forEach(k=>{$("sub-"+k).hidden=k!==g;if(k===g)$("nav-"+k).setAttribute("aria-current","page");else $("nav-"+k).removeAttribute("aria-current");});
   $("app").dataset.g=g;$("app").dataset.v=which;$("gnav").hidden=false;document.body.classList.add("gnav-on");
   $("pgTitle").textContent=VIEW_TITLE[which]||"";pgHead();closeSide();
-  if(which==="crew")renderCrew();
   if(which==="as")renderAs();
   if(which==="est"&&isAdmin)renderEst();
   if(which==="bank"&&isAdmin){renderBank();bankStatus();}
@@ -2408,7 +2390,7 @@ document.addEventListener("click",async e=>{const id=e.target.id;
     if(upd13)return;const b=e.target;b.disabled=true;const {error}=await sb.auth.updateUser({data:{crew:n}});b.disabled=false;
     if(error){crewErr("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");return;}
     userCrew=n;setCrewMode();closeName();tab("home");window.scrollTo(0,0);return;}
-  if(id==="nmCrewOff"||id==="pvEnd"){try{sessionStorage.removeItem("nest-pv")}catch(er){}setCrewMode();if(!$("nameSheet").hidden)closeName();tab("crew");window.scrollTo(0,0);}});
+  if(id==="nmCrewOff"||id==="pvEnd"){try{sessionStorage.removeItem("nest-pv")}catch(er){}setCrewMode();if(!$("nameSheet").hidden)closeName();tab("cal");window.scrollTo(0,0);}});
 
 /* Supabase: 로그인, 불러오기, 실시간 반영 */
 async function checkAdmin(){
