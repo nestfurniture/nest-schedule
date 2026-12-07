@@ -68,3 +68,5 @@ jobs:
             -H "Content-Type: application/json" -d '{"key":"probeprobeprobeprobeprobeprobeprobe1234"}' | grep -E "^HTTP|error" | head -5
           echo; echo "== 23. 계정 이름 정하기(set_account_name, 업데이트 17) — 42501(permission denied) 이면 있고 잘 막힘, PGRST202 면 update-17.sql 실행 필요"
           curl -s -i -m 30 -X POST "$URL/rest/v1/rpc/set_account_name" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"p_user":"00000000-0000-0000-0000-000000000000","p_name":""}' | grep -E "^HTTP|PGRST|42501|admin" | head -5
+          echo; echo "== 26. 시공자 전체 달력(crew_cal, 업데이트 18) — 42501(permission denied) 이면 있고 잘 막힘, PGRST202 면 update-18.sql 실행 필요"
+          curl -s -i -m 30 -X POST "$URL/rest/v1/rpc/crew_cal" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}' | grep -E "^HTTP|PGRST|42501|admin" | head -5
