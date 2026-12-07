@@ -824,6 +824,23 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 @media (max-width:560px){.v-nav{display:none}.v-img img{max-width:100%}}
 /* 견적 › 현장별 견적서: 현장 카드마다 올린 견적서 파일 (최근 것 위) */
 .es-cats{margin:0 0 12px}
+/* 03 매출 · 매입 › 매출 (업체별) · 매입 */
+.rv-tbl tr.rv-row{cursor:pointer}
+@media (hover:hover){.rv-tbl tr.rv-row:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}}
+.rv-car{display:inline-block;width:1.1em;color:var(--muted);font-weight:400}
+.rv-tbl tr.rv-none td.job b{color:var(--muted)}
+.rv-tbl tr.rv-jobs td{padding-top:0;border-top:0;flex-basis:100%}
+.rv-jl{list-style:none;margin:0;padding:2px 0 10px 1.1em;display:grid;gap:8px}
+.rv-jl li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:14px}
+.rv-jl .rv-jn{font-weight:600;text-align:left}
+.rv-jl .rv-a{margin-left:auto;font-weight:600}
+.rv-set{display:flex;gap:6px;flex-basis:100%}
+.rv-set input{flex:1;min-width:0;max-width:280px;padding:6px 10px;font-size:14px}
+.rv-top{overflow-wrap:anywhere}
+.tile.warn b{color:var(--accent)}
+#byMonths tr[data-bym]{cursor:pointer}
+#byMonths tr.on,#byList tr.on{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.jv-co b{color:var(--fg)}
 .es-card .wg-head{gap:6px 8px}
 .es-card .wg-name{font-size:15px;font-weight:700;color:var(--fg)}
 .es-card .wg-name:hover{color:var(--accent)}
@@ -1114,6 +1131,7 @@ tbody tr:hover{background:var(--bg)}
       <button type="button" id="nav-site" data-g="site"><span class="no">02</span><span class="lb">현장 관리</span></button>
       <button type="button" class="admin-only" id="nav-fin" data-g="fin" hidden><span class="no">03</span><span class="lb">매출 · 매입</span></button>
       <button type="button" class="admin-only" id="nav-money" data-g="money" hidden><span class="no">04</span><span class="lb">수금 · 지급</span></button>
+      <button type="button" id="nav-docs" data-g="docs"><span class="no">05</span><span class="lb">자료 보관</span></button>
     </nav>
     <div class="side-foot"><button type="button" class="side-set" id="setBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>설정</button></div>
   </aside>
@@ -1148,11 +1166,11 @@ tbody tr:hover{background:var(--bg)}
   </div>
   <div class="subbar" id="sub-fin" hidden>
     <div class="tabs" role="tablist" aria-label="매출 · 매입">
-      <button class="tab" role="tab" id="tab-sales" aria-selected="false">손익</button>
+      <button class="tab" role="tab" id="tab-rev" aria-selected="false">매출</button>
+      <button class="tab" role="tab" id="tab-buy" aria-selected="false">매입</button>
       <button class="tab" role="tab" id="tab-exp" aria-selected="false">회사 지출</button>
-      <button class="tab" role="tab" id="tab-est" aria-selected="false">견적서</button>
+      <button class="tab" role="tab" id="tab-sales" aria-selected="false">손익</button>
     </div>
-    <button class="btn fab" type="button" id="esNew" hidden>+ 새 견적서</button>
   </div>
   <div class="subbar" id="sub-money" hidden>
     <div class="tabs" role="tablist" aria-label="수금 · 지급">
@@ -1162,12 +1180,20 @@ tbody tr:hover{background:var(--bg)}
       <button class="tab" role="tab" id="tab-bank" aria-selected="false">통장 내역</button>
     </div>
   </div>
+  <div class="subbar" id="sub-docs" hidden>
+    <div class="tabs" role="tablist" aria-label="자료 보관">
+      <button class="tab" role="tab" id="tab-dwg" aria-selected="false">도면</button>
+      <button class="tab admin-only" role="tab" id="tab-est" aria-selected="false" hidden>견적서</button>
+    </div>
+    <button class="btn fab" type="button" id="esNew" hidden>+ 새 견적서</button>
+  </div>
   <div class="summary" id="summary"></div>
 
   <section class="panel" id="form" hidden>
     <h2 id="formTitle">새 현장 등록</h2>
     <div class="grid">
       <label>고객명<input id="f-name" placeholder="예: 김OO 고객"></label>
+      <label>업체 <small class="hint">(일 맡긴 곳 · 개인 고객이면 비워 두기)</small><input id="f-co" list="coList" placeholder="예: OO디자인" autocomplete="off" maxlength="40"></label>
       <label>고객 전화번호<input id="f-tel" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"></label>
       <label>품목<input id="f-item" placeholder="예: 붙박이장 3자"></label>
       <label>현장 주소<span class="withcp"><input id="f-addr" placeholder="예: 송파구 OO아파트 101동 1001호"><button class="btn ghost sm cp" type="button" data-cp="f-addr">복사</button></span></label>
@@ -1295,7 +1321,7 @@ tbody tr:hover{background:var(--bg)}
       <div class="hint">계약금·중도금·잔금을 넣고, 들어오면 '입금됨'에 체크하세요. 받을 날을 비워 두면 계약금은 계약일, 중도금은 시공 시작일, 잔금은 시공 끝나는 날로 자동으로 들어가요(시공일이 바뀌면 따라 바뀜). 날짜를 직접 고치면 그 날짜 그대로 둬요.</div>
       <div class="rows" id="mo-pays"></div>
       <div><button class="btn ghost sm" type="button" id="addPay">+ 입금 일정 추가</button></div>
-      <h4>현장 매입 <span class="hint">안 적어도 돼요 · 자재·외주비는 결산 › 회사 지출에 월별로 적어도 결산에 들어가요</span></h4>
+      <h4>현장 매입 <span class="hint">안 적어도 돼요 · 자재·외주비는 매출 · 매입 › 매입에 월별로 적어도 손익에 들어가요</span></h4>
       <div class="rows" id="mo-costs"></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn ghost sm" type="button" id="addCost">+ 매입 항목 추가</button><span class="hint" id="mo-extra-hint"></span></div>
       <div class="mo-sum" id="mo-sum"></div>
@@ -1367,6 +1393,17 @@ tbody tr:hover{background:var(--bg)}
       <ul class="bk-list as-list" id="asList"></ul>
     </div>
     <p class="sub">접수함에는 고객 카톡 중 AS 요청과, 시공한 고객과의 통화가 자동으로 들어와요. <b>AS로 등록</b>하면 AS 건이 되고, 방문 날짜를 넣으면 달력·시공자 정산·내일 일정 알림에 AS로 나와요. 방문일을 안 잡은 AS와 확인 안 한 접수는 <b>오늘 할 일</b>과 아침 알림에 날마다 다시 나와요.</p>
+  </section>
+
+  <section id="view-dwg" class="view" hidden>
+    <!-- 현장별 도면: 현장마다 올려 둔 도면 파일을 모아 봄 (사무실 직원도 봄) -->
+    <div class="bd-search"><input type="search" id="dwQ" enterkeyhint="search" autocomplete="off" placeholder="도면 찾기 · 현장 이름, 주소, 전화번호, 파일 이름" aria-label="도면 찾기"></div>
+    <div class="summary es-cats" id="dwCats"></div>
+    <p class="sub cat-note" id="dwNote" hidden></p>
+    <p class="err" id="dwErr" hidden></p>
+    <div class="wg-list es-list" id="dwFiles"></div>
+    <div class="empty" id="dwEmpty" hidden></div>
+    <p class="sub">현장 이름을 누르면 현장 내용이 열려요. 현장 <b>수정</b> › 도면에서 올린 파일도 여기에 모여요. PDF와 사진은 누르면 바로 열리고, 그 밖의 파일(캐드 등)은 내려받아 열어요. 파일 하나당 50MB까지 올릴 수 있어요.</p>
   </section>
 
   <section id="view-est" class="view" hidden>
@@ -1455,6 +1492,40 @@ tbody tr:hover{background:var(--bg)}
     <p class="sub" id="vdNote"></p>
   </section>
 
+  <section id="view-rev" class="view" hidden>
+    <!-- 업체별 매출: 현장마다 적은 '업체'(일 맡긴 곳)로 묶음. 매출 = 계약금액(부가세 뺀), 기준 달 = 손익과 같음 -->
+    <div class="filters"><select id="rv-y" aria-label="연도"></select><select id="rv-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
+    <div class="tiles" id="rvTiles"></div>
+    <h3>업체별 매출</h3>
+    <div class="tbl stack two rv-tbl"><table><thead><tr><th>업체</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">비율</th><th></th></tr></thead><tbody id="rvList"></tbody></table></div>
+    <datalist id="coList"></datalist>
+    <p class="sub" id="rvNote"></p>
+  </section>
+
+  <section id="view-buy" class="view" hidden>
+    <!-- 매입: 한 달에 한 번 사장님이 그 달 매입(자재·외주)을 직접 적음. expenses 표에 '자재·외주 매입' 항목으로 저장 (SQL 필요 없음) -->
+    <div class="filters" id="byFilt"><select id="by-y" aria-label="연도"></select></div>
+    <div class="update" id="byUpdate" hidden>매입을 적으려면 Supabase 업데이트 10이 필요해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-10.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 SQL Editor에서 Run 해 주세요.</div>
+    <div class="view" id="byBody">
+      <div class="tiles" id="byTiles"></div>
+      <h3>월별 매입</h3>
+      <div class="tbl stack two"><table><thead id="byHead"></thead><tbody id="byMonths"></tbody></table></div>
+      <h3 id="by-formTitle">매입 적기</h3>
+      <div class="ex-form" id="by-form">
+        <div class="ex-grid">
+          <label>달<input type="month" id="by-month"></label>
+          <label>금액(원)<input class="won" inputmode="numeric" id="by-amt" placeholder="0"></label>
+          <label class="note">거래처 · 메모 <small class="hint">(안 적어도 돼요)</small><input id="by-note" list="vendList" placeholder="예: OO목재, 11월 자재 합계"></label>
+        </div>
+        <div class="err" id="by-err" hidden></div>
+        <div class="ex-btns"><button class="btn sm" type="button" id="by-save">매입 추가</button><button class="btn ghost sm" type="button" id="by-cancel" hidden>취소</button><button class="btn del sm" type="button" id="by-del" hidden>삭제</button></div>
+        <p class="hint" style="margin:0">한 달에 한 번, 그 달 자재·외주 매입 합계를 적어요. 거래처마다 나눠 적어도 되고, 한 줄로 합계만 적어도 돼요. 위 표에서 달을 누르면 그 달로 맞춰져요. 적은 줄을 누르면 고치거나 지울 수 있어요. 시공자 일당은 시공비로 따로 계산되니 여기 적지 않아요.</p>
+      </div>
+      <h3 id="byListTitle">적은 매입</h3>
+      <div class="tbl stack"><table><thead><tr><th>달</th><th class="num">금액</th><th>거래처 · 메모</th></tr></thead><tbody id="byList"></tbody></table></div>
+    </div>
+  </section>
+
   <section id="view-sales" class="view" hidden>
     <div class="filters"><select id="sa-y" aria-label="연도"></select><select id="sa-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
     <div class="tiles" id="saTiles"></div>
@@ -1494,7 +1565,7 @@ tbody tr:hover{background:var(--bg)}
         <div class="ex-row2"><label class="check"><input type="checkbox" id="ex-rep">매달 나가는 돈 (임대료처럼)</label><label id="ex-untilBox" hidden>끝나는 달 <small class="hint">(비우면 계속)</small><input type="month" id="ex-until"></label></div>
         <div class="err" id="ex-err" hidden></div>
         <div class="ex-btns"><button class="btn sm" type="button" id="ex-save">지출 추가</button><button class="btn ghost sm" type="button" id="ex-cancel" hidden>취소</button><button class="btn del sm" type="button" id="ex-del" hidden>삭제</button></div>
-        <p class="hint" style="margin:0">자재·외주비는 현장마다 나누지 않고 여기에 <b>자재·외주 매입</b>으로 적으면 돼요. 결산에서는 지출이 아니라 매입으로 들어가요. 시공자 일당은 시공비로 자동 계산되니 여기 또 적지 않아요. 적은 줄을 누르면 고치거나 지울 수 있어요.</p>
+        <p class="hint" style="margin:0">자재·외주비는 <b>매입</b> 탭에 따로 적어요. 시공자 일당은 시공비로 자동 계산되니 여기 또 적지 않아요. 적은 줄을 누르면 고치거나 지울 수 있어요.</p>
       </div>
     </div>
   </section>
@@ -1619,6 +1690,7 @@ tbody tr:hover{background:var(--bg)}
     <div class="sheet-head"><h2 id="quickTitle">새 현장 빠른 등록</h2><button class="btn ghost sm" type="button" id="quickClose">닫기</button></div>
     <form class="qa-form" id="quickForm">
       <label>고객명<input id="qa-name" placeholder="예: 김OO 고객" autocomplete="off"></label>
+      <label>업체 <small class="hint">(있으면)</small><input id="qa-co" list="coList" placeholder="예: OO디자인" autocomplete="off" maxlength="40"></label>
       <label>전화번호<input id="qa-tel" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"></label>
       <p class="qa-dup" id="qa-dup" hidden></p>
       <label>현장 주소<input id="qa-addr" placeholder="예: 송파구 OO아파트 101동 1001호" autocomplete="off"></label>
