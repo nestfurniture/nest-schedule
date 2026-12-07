@@ -88,7 +88,7 @@ const noCrewSoon=j=>!ended(j)&&noCrewDays(j).some(d=>d>=TODAY&&d<=addDays(TODAY,
 const thisWeek=j=>workDays(j).some(d=>d>=TODAY&&d<=addDays(TODAY,6));
 function norm(id,d){d=d||{};return{id,name:d.name||"",item:d.item||"",addr:d.addr||"",
   m:{date:d.m?.date||"",done:!!d.m?.done,time:d.m?.date?okTime(d.m?.time):""},i:{start:d.i?.start||"",end:d.i?.end||"",crew:Array.isArray(d.i?.crew)?d.i.crew:[],sat:!!d.i?.sat,sun:!!d.i?.sun,color:COLORS.includes(d.i?.color)?d.i.color:"orange",
-    gate:d.i?.gate||"",door:d.i?.door||"",tel:typeof d.i?.tel==="string"?d.i.tel:"",mgr:Array.isArray(d.i?.mgr)?d.i.mgr:[],days:normDays(d.i?.days),off:(Array.isArray(d.i?.off)?d.i.off:[]).filter(isDate),
+    gate:d.i?.gate||"",door:d.i?.door||"",tel:typeof d.i?.tel==="string"?d.i.tel:"",co:typeof d.i?.co==="string"?d.i.co.trim().slice(0,40):"",mgr:Array.isArray(d.i?.mgr)?d.i.mgr:[],days:normDays(d.i?.days),off:(Array.isArray(d.i?.off)?d.i.off:[]).filter(isDate),
     apps:(Array.isArray(d.i?.apps)?d.i.apps:[]).filter(a=>a&&a.id).map(a=>({id:String(a.id),type:a.type||"",model:a.model||"",spec:a.spec||"",...(typeof a.join==="boolean"?{join:a.join}:{})})),
     chk:Array.isArray(d.i?.chk)?d.i.chk.map(String).filter(Boolean):[],fl:normFl(d.i?.fl)},
   f:{done:!!d.f?.done,extra:Array.isArray(d.f?.extra)?d.f.extra:[],as:Array.isArray(d.f?.as)?d.f.as:[],asc:(Array.isArray(d.f?.asc)?d.f.asc:[]).filter(c=>c&&c.id).map(normCase),closed:isDate(d.f?.closed)?d.f.closed:"",closedBy:d.f?.closedBy==="auto"?"auto":d.f?.closed?"manual":""},createdAt:d.created_at||""};}
@@ -180,6 +180,7 @@ function qHit(j){const q=boardQ.trim().toLowerCase();if(!q)return true;
 function render(){renderBoard();
   renderCal();renderAs();
   if(isAdmin){renderPay();renderVend();renderSales();renderWage();renderEst();renderBank();}
+  renderDwg();$("coList").innerHTML=coNames().map(n=>`<option value="${esc(n)}">`).join("");
   $("vendList").innerHTML=isAdmin?vendNames().map(n=>`<option value="${esc(n)}">`).join(""):"";
   renderHome();
   if(viewing)renderView();
@@ -328,6 +329,7 @@ function renderView(){const j=jobs.find(x=>x.id===viewing);if(!j){if(!$("jobShee
   const c=clOf(j.id),apps=j.i.apps.filter(a=>a.model||a.type);
   $("jvTitle").innerHTML=`${esc(j.name)} ${stageTag(j)}`;
   let h=sub(j)?`<p class="sub" style="margin:0">${sub(j)}</p>`:"";
+  if(j.i.co)h+=`<p class="sub jv-co" style="margin:0">업체 <b>${esc(j.i.co)}</b></p>`;
   if(j.i.tel)h+=`<div class="jv-tel"><span>고객 전화</span><b class="d">${esc(j.i.tel)}</b>${telBtns(j.i.tel)}</div>`;
   const fl=j.i.fl,flm=[fl.dw.by&&`설계 ${esc(fl.dw.by)}`,fl.pr.how&&`생산 ${PR_HOW[fl.pr.how]}${fl.pr.out?` (${esc(fl.pr.out)})`:""}`].filter(Boolean);
   h+=`<div class="dsec jv-flow"><h3>진행 단계 ${flowTag(j)}</h3>${flowStrip(j)}${flm.length?`<p class="sub" style="margin:0">${flm.join(" · ")}</p>`:""}${prLate(j)?`<p class="ms-warn">납기(${fmt(fl.pr.due)})가 시공 시작(${fmt(j.i.start)})보다 늦어요.</p>`:""}</div>`;
@@ -468,7 +470,7 @@ function renderMoneyView(j){const m=moneyOf(j.id),b=billTotal(m),u=unpaidOf(m),n
     return`<div class="ms-row"><span class="ms-l">${esc(x.cat)}</span>${x.v?`<b class="ms-v">${esc(x.v)}</b>`:""}${x.note?`<span class="hint">${esc(x.note)}</span>`:""}<b class="num">${won(x.amount)}</b>${gw||vd?`<div class="ms-st">${gw?`<label class="check"><input type="checkbox" data-cgot="${i}" data-sig="${sig}"${x.got?" checked":""}>${x.got?`입고 ${fmt(x.got)}`:`입고 확인 <span class="hint">예정 ${fmt(x.due)}</span>`}</label>${!x.got&&x.due<TODAY?`<span class="tag late">입고 늦음</span>`:""}`:""}${vd?`<label class="check"><input type="checkbox" data-cpaid="${i}" data-sig="${sig}"${x.paid?" checked":""}>${x.paid?`지급 ${x.paidOn?fmt(x.paidOn):"완료"}`:"거래처 지급"}</label>${x.paid?"":`<span class="tag wait">미지급</span>`}`:""}</div>`:""}</div>`;}).join("")
     +auto.map(x=>`<div class="ms-row"><span class="ms-l">${esc(x.cat)}</span><span class="hint">${esc(x.note)}</span><b class="num">${won(x.amount)}</b></div>`).join("");
   h+=`</div>${done("c")}`;
-  if(!costIn(m))h+=`<p class="hint" style="margin:0">자재·외주비는 현장마다 안 적어도 돼요. <b>결산 › 회사 지출</b>에 '${BUY_EXP}'으로 적으면 결산 매입에 월별로 들어가요.</p>`;
+  if(!costIn(m))h+=`<p class="hint" style="margin:0">자재·외주비는 현장마다 안 적어도 돼요. <b>매출 · 매입 › 매입</b>에 월별로 적으면 손익 매입에 들어가요.</p>`;
   h+=msAdd?`<div class="ms-add"><label>항목<select id="ms-cat">${COST_CATS.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label><label>금액(원)<input class="won" inputmode="numeric" id="ms-amt" placeholder="0"></label><label>거래처<input id="ms-v" list="vendList" placeholder="예: OO목재"></label><label>입고 예정일<input type="date" id="ms-due"></label><label class="note">메모<input id="ms-note" placeholder="예: 도장 외주, 하드웨어"></label><p class="hint ms-add-h">거래처를 적으면 정산 › 거래처 정산에서 줄 돈으로 모여요. 입고 예정일을 적으면 들어올 때까지 확인할 일에 떠요.</p><div class="ms-add-btns"><button class="btn sm" type="button" id="ms-save">추가</button><button class="btn ghost sm" type="button" id="ms-cancel">취소</button></div></div>${msErr?`<p class="err">${msErr}</p>`:""}`
     :`<div class="jv-btns"><button type="button" class="btn ghost sm" data-msadd>+ 현장 매입 추가</button></div>`;
   h+=`</div>`;
@@ -759,7 +761,8 @@ async function loadWage(){if(!isAdmin)return;
    시공비 = 인건비, 지출 = 그 밖의 회사 비용.
    현장 매출·매입의 기준 달 = 시공 시작한 달(없으면 계약일), 지출은 쓴 날의 달. 매달 반복 지출은 시작한 달부터 이번 달까지(끝나는 달이 있으면 거기까지) */
 let salesY=now.getFullYear(),salesM=0,expenses=[],pay09=true,expChan=null,expEdit=null;
-/* 자재·외주 매입: 현장마다 안 나누고 회사 지출에 월별로 적는 매입. 결산에서는 지출이 아니라 매입으로 셈 */
+/* 자재·외주 매입: 현장마다 안 나누고 '매입' 탭에 한 달에 한 번 적는 매입(expenses 표, 이 항목으로). 손익에서는 지출이 아니라 매입으로 셈.
+   회사 지출 탭에는 이 항목이 안 나오고(EXP_ETC), 매입 탭이 이 항목만 다룸 */
 const BUY_EXP="자재·외주 매입";
 const EXP_CATS=[BUY_EXP,"임대료","차량·유류","공구·장비","소모품","식대·복리후생","광고·홍보","급여·4대보험","세금·공과금","통신·사무","수수료·기타"];
 const jobMonth=j=>(j.i.start||moneyOf(j.id).contract.date||"").slice(0,7);
@@ -769,19 +772,20 @@ const expIn=(x,ym)=>x.repeat?x.day.slice(0,7)<=ym&&ym<=curYM()&&(!x.until||ym<=x
 /* only: "buy" = 자재·외주 매입만, "etc" = 그 밖의 지출만, 없으면 전부 */
 const expSum=(yms,only)=>expenses.reduce((a,x)=>only&&(x.cat===BUY_EXP)!==(only==="buy")?a:a+x.amount*yms.filter(m=>expIn(x,m)).length,0);
 const yearMonths=y=>[...Array(12)].map((_,k)=>`${y}-${pad(k+1)}`);
+const EXP_ETC=EXP_CATS.filter(c=>c!==BUY_EXP);
 const normExp=r=>({id:r.id,day:String(r.day||"").slice(0,10),cat:r.cat||EXP_CATS[EXP_CATS.length-1],amount:+r.amount||0,note:r.note||"",repeat:!!r.repeat,until:r.until||"",...(r.bank_id?{bank_id:String(r.bank_id)}:{})});
 function renderSales(){
   const counted=jobs.filter(j=>moneyOf(j.id).contract.amount>0||jobCosts(j).length>0);
   const years=[...new Set([now.getFullYear(),...counted.map(j=>+jobMonth(j).slice(0,4)).filter(Boolean),...expenses.map(x=>+x.day.slice(0,4)).filter(Boolean)])].sort((a,b)=>b-a);
   if(!years.includes(salesY))salesY=years[0];
-  ["sa","ex"].forEach(k=>{$(k+"-y").innerHTML=years.map(y=>`<option value="${y}" ${y===salesY?"selected":""}>${y}년</option>`).join("");$(k+"-m").value=String(salesM);});
+  ["sa","ex","rv","by"].forEach(k=>{$(k+"-y").innerHTML=years.map(y=>`<option value="${y}" ${y===salesY?"selected":""}>${y}년</option>`).join("");if($(k+"-m"))$(k+"-m").value=String(salesM);});
   const yms=salesM?[`${salesY}-${pad(salesM)}`]:yearMonths(salesY),inPer=j=>yms.includes(jobMonth(j));
   const sel=counted.filter(inPer),undated=counted.filter(j=>!jobMonth(j)).length;
   const rev=a=>a.reduce((s,j)=>s+moneyOf(j.id).contract.amount,0),buy=a=>a.reduce((s,j)=>s+jobBuy(j),0),lab=a=>a.reduce((s,j)=>s+jobLabor(j),0);
   const cashIn=list=>jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&list.includes((p.paidOn||"").slice(0,7))).reduce((a,p)=>a+p.amount,0),0);
   const EB=expSum(yms,"buy"),R=rev(sel),B=buy(sel)+EB,L=lab(sel),C=B+L,E=expSum(yms,"etc"),P=R-C-E;
   const ofR=(v,t="")=>R?`<small class="ofr">매출의 <em>${pct(v,R)}</em>${t}</small>`:"";
-  $("saTiles").innerHTML=`<div class="tile"><small>매출</small><b>${won(R)}</b><small>현장 ${sel.length}곳 · 부가세 뺀 금액</small></div><div class="tile"><small>매입</small><b>${won(B)}</b>${ofR(B)}<small>${EB?`회사 지출로 적은 ${won(EB)} 포함`:"자재·외주·운반"}</small></div>
+  $("saTiles").innerHTML=`<div class="tile"><small>매출</small><b>${won(R)}</b><small>현장 ${sel.length}곳 · 부가세 뺀 금액</small></div><div class="tile"><small>매입</small><b>${won(B)}</b>${ofR(B)}<small>${EB?`매입 탭에 적은 ${won(EB)} 포함`:"자재·외주·운반"} · <button class="linkish" type="button" data-tab="buy">매입 보기</button></small></div>
     <div class="tile"><small>시공비</small><b>${won(L)}</b>${ofR(L)}<small>시공·추가 투입 인건비</small></div>
     <div class="tile"><small>지출 (회사 비용)</small><b>${won(E)}</b>${ofR(E)}<small><button class="linkish" type="button" data-tab="exp">지출 내역 보기</button></small></div><div class="tile ${P<0?"bad":""}"><small>순이익</small><b>${won(P)}</b>${ofR(P," (이익률)")}</div>
     <div class="tile"><small>실제 들어온 돈 (입금)</small><b>${won(cashIn(yms))}</b></div>`;
@@ -805,28 +809,27 @@ function renderSales(){
   $("saJobs").innerHTML=sel.length?[...sel].sort((a,b)=>jobMonth(a).localeCompare(jobMonth(b))).map(j=>{const m=moneyOf(j.id),r=m.contract.amount,b=jobBuy(j),l=jobLabor(j),c=b+l,auto=autoCosts(j,m).length;
     return`<tr data-j="${esc(j.id)}" tabindex="0"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small><small class="m-only">${sub(j)?" · ":""}${+jobMonth(j).slice(5)}월 기준</small></td><td class="d-only"><span class="d">${+jobMonth(j).slice(5)}월</span></td><td class="num" data-l="매출">${won(r)}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${won(l)}${auto?` <span class="tag wait" title="시공 인건비를 일정 × 일당으로 자동 계산">자동</span>`:!l?` <span class="tag wait">미입력</span>`:""}${pc(l,r)}</td><td class="num ${r-c<0?"neg":""}" data-l="현장 이익">${won(r-c)}${pc(r-c,r)}</td></tr>`}).join("")
     :`<tr><td colspan="6" class="hint">이 기간에 계약금액이나 매입·시공비를 넣은 현장이 없어요.</td></tr>`;
-  const cats=COST_CATS.map(c=>({c,v:sel.reduce((s,j)=>s+jobCosts(j).filter(x=>x.cat===c).reduce((a,x)=>a+x.amount,0),0)})).concat([{c:`${BUY_EXP} (회사 지출)`,v:EB}]).filter(x=>x.v);
+  const cats=COST_CATS.map(c=>({c,v:sel.reduce((s,j)=>s+jobCosts(j).filter(x=>x.cat===c).reduce((a,x)=>a+x.amount,0),0)})).concat([{c:`${BUY_EXP} (매입 탭)`,v:EB}]).filter(x=>x.v);
   const catRows=(list,tot,head)=>list.length?`<tr class="grp"><td><b>${head}</b></td><td class="num"><b>${won(tot)}</b></td><td class="num">${pct(tot,R)}</td><td class="barcell">${bar(tot,R)}</td></tr>`+list.map(x=>`<tr><td>${esc(x.c)}</td><td class="num">${won(x.v)}</td><td class="num">${pct(x.v,R)}</td><td class="barcell">${bar(x.v,R,"cost")}</td></tr>`).join(""):"";
   $("saCosts").innerHTML=cats.length?catRows(cats.filter(x=>!LABOR_CATS.includes(x.c)),B,"매입")+catRows(cats.filter(x=>LABOR_CATS.includes(x.c)),L,"시공비")
     :`<tr><td colspan="4" class="hint">매입·시공비 기록이 없어요.</td></tr>`;
-  renderExpenses(yms,expSum(yms),EB);
-  $("saNote").textContent=`매입·시공비·지출·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 회사 지출에 '${BUY_EXP}'으로 적은 돈), 시공비는 시공 인건비와 추가 투입 인건비예요. 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 지출은 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
+  renderExpenses(yms,E);renderRev(sel,R);renderBuy(counted);
+  $("saNote").textContent=`매입·시공비·지출·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 매입 탭에 한 달에 한 번 적은 돈), 시공비는 시공 인건비와 추가 투입 인건비예요. 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 지출은 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
 }
-function renderExpenses(yms,E,EB){
+function renderExpenses(yms,E){
   $("exUpdate").hidden=pay09;$("exBody").hidden=!pay09;$("exFilt").hidden=!pay09;if(!pay09)return;
-  const list=expenses.map(x=>({x,n:yms.filter(m=>expIn(x,m)).length})).filter(o=>o.n).sort((a,b)=>b.x.day.localeCompare(a.x.day));
-  const monthly=expenses.filter(x=>x.repeat&&expIn(x,curYM())).reduce((a,x)=>a+x.amount,0);
-  $("exTiles").innerHTML=`<div class="tile"><small>지출 합계 (${salesM?`${salesY}년 ${salesM}월`:`${salesY}년`})</small><b>${won(E)}</b><small>${list.length}건</small></div>
-    <div class="tile"><small>매달 나가는 돈 (이번 달 기준)</small><b>${won(monthly)}</b><small>임대료처럼 매달 체크한 지출</small></div>${EB?`
-    <div class="tile"><small>이 중 ${BUY_EXP}</small><b>${won(EB)}</b><small>결산에서는 매입으로 들어가요</small></div>`:""}`;
-  const cats=EXP_CATS.map(c=>({c,v:list.filter(o=>o.x.cat===c).reduce((a,o)=>a+o.x.amount*o.n,0)})).filter(o=>o.v);
+  const list=expenses.filter(x=>x.cat!==BUY_EXP).map(x=>({x,n:yms.filter(m=>expIn(x,m)).length})).filter(o=>o.n).sort((a,b)=>b.x.day.localeCompare(a.x.day));
+  const monthly=expenses.filter(x=>x.cat!==BUY_EXP&&x.repeat&&expIn(x,curYM())).reduce((a,x)=>a+x.amount,0);
+  $("exTiles").innerHTML=`<div class="tile"><small>지출 합계 (${salesM?`${salesY}년 ${salesM}월`:`${salesY}년`})</small><b>${won(E)}</b><small>${list.length}건 · 자재·외주 매입은 <button class="linkish" type="button" data-tab="buy">매입</button>에</small></div>
+    <div class="tile"><small>매달 나가는 돈 (이번 달 기준)</small><b>${won(monthly)}</b><small>임대료처럼 매달 체크한 지출</small></div>`;
+  const cats=EXP_ETC.map(c=>({c,v:list.filter(o=>o.x.cat===c).reduce((a,o)=>a+o.x.amount*o.n,0)})).filter(o=>o.v);
   $("exCats").innerHTML=cats.length?cats.map(o=>`<tr><td>${esc(o.c)}</td><td class="num">${won(o.v)}</td><td class="num">${pct(o.v,E)}</td><td class="barcell">${bar(o.v,E,"cost")}</td></tr>`).join("")
     :`<tr><td colspan="4" class="hint">이 기간에 적은 지출이 없어요.</td></tr>`;
   $("exList").innerHTML=list.length?list.map(({x,n})=>`<tr data-ex="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(x.cat)}</td><td class="num push">${won(x.amount*n)}${n>1?` <small class="hint">${won(x.amount)} × ${n}달</small>`:""}</td>
     <td class="full">${x.repeat?`<span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span> `:""}${x.bank_id?`<span class="tag wait">통장</span> `:""}${esc(x.note)}</td></tr>`).join("")
     :`<tr><td colspan="4" class="hint">이 기간에 적은 지출이 없어요. 아래에서 추가해 주세요.</td></tr>`;}
-function fillExpForm(x){expEdit=x?x.id:null;
-  $("ex-day").value=x?x.day:TODAY;$("ex-cat").value=x?x.cat:EXP_CATS[0];$("ex-amt").value=x?comma(x.amount):"";$("ex-note").value=x?x.note:"";
+function fillExpForm(x){if(x&&x.cat===BUY_EXP){fillBuyForm(x);return;}expEdit=x?x.id:null;
+  $("ex-day").value=x?x.day:TODAY;$("ex-cat").value=x?x.cat:EXP_ETC[0];$("ex-amt").value=x?comma(x.amount):"";$("ex-note").value=x?x.note:"";
   $("ex-rep").checked=!!(x&&x.repeat);$("ex-until").value=x?x.until:"";$("ex-untilBox").hidden=!$("ex-rep").checked;
   $("ex-save").textContent=x?"고치기":"지출 추가";$("ex-formTitle").textContent=x?"지출 고치기":"지출 적기";$("ex-del").hidden=!x;$("ex-cancel").hidden=!x;$("ex-err").hidden=true;}
 async function saveExp(){const row={day:$("ex-day").value,cat:$("ex-cat").value,amount:toNum($("ex-amt").value),note:$("ex-note").value.trim(),repeat:$("ex-rep").checked,until:$("ex-rep").checked?$("ex-until").value:""};
@@ -848,14 +851,94 @@ async function loadExpenses(){if(!isAdmin){expenses=[];return;}
   pay09=!(error&&/expenses|42P01|PGRST20/i.test(`${error.code} ${error.message}`));
   if(!error)expenses=(data||[]).map(normExp).filter(x=>x.day);
   if(pay09&&!error&&!expChan)expChan=sb.channel("nest-exp").on("postgres_changes",{event:"*",schema:"public",table:"expenses"},()=>loadExpenses().then(()=>{if(isAdmin)renderSales();})).subscribe();}
-$("ex-cat").innerHTML=EXP_CATS.map(c=>`<option>${esc(c)}</option>`).join("");
+$("ex-cat").innerHTML=EXP_ETC.map(c=>`<option>${esc(c)}</option>`).join("");
 $("ex-rep").onchange=e=>{$("ex-untilBox").hidden=!e.target.checked;};
 $("ex-save").onclick=saveExp;$("ex-del").onclick=delExp;$("ex-cancel").onclick=()=>fillExpForm(null);
 fillExpForm(null);
 document.addEventListener("click",e=>{const r=e.target.closest("[data-ex]");if(!r)return;const x=expenses.find(o=>o.id===r.dataset.ex);if(x){fillExpForm(x);$("ex-form").scrollIntoView({behavior:"smooth",block:"center"});}});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-year]");if(r){salesY=+r.dataset.year;salesM=0;renderSales();}});
-["sa","ex"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
+["sa","ex","rv","by"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};if($(k+"-m"))$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-month]");if(r){salesM=+r.dataset.month;renderSales();}});
+
+/* 03 매출 · 매입 › 매출: 업체별. 업체 = 현장마다 적는 '일 맡긴 곳'(jobs.i.co, 개인 고객이면 비움).
+   기간 · 매출(계약금액, 부가세 뺀 금액) · 기준 달(시공 시작한 달)은 손익과 같음. 업체 줄을 누르면 그 업체 현장이 펼쳐지고,
+   '업체 안 적음' 안에서는 현장마다 그 자리에서 업체를 적을 수 있음 */
+let rvOpen=new Set();
+const RV_NONE="__none";
+function renderRev(sel,R){
+  const list=sel.filter(j=>moneyOf(j.id).contract.amount>0),by=new Map(),amt=j=>moneyOf(j.id).contract.amount;
+  list.forEach(j=>{const k=j.i.co||"";if(!by.has(k))by.set(k,[]);by.get(k).push(j);});
+  const rows=[...by].map(([k,js])=>({k,js,r:js.reduce((a,j)=>a+amt(j),0)})).sort((a,b)=>(!a.k)-(!b.k)||b.r-a.r||a.k.localeCompare(b.k,"ko"));
+  const named=rows.filter(x=>x.k),top=named[0],none=rows.find(x=>!x.k),per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`;
+  $("rvTiles").innerHTML=`<div class="tile"><small>매출 (${per})</small><b>${won(R)}</b><small>현장 ${list.length}곳 · 부가세 뺀 금액</small></div>
+    <div class="tile"><small>업체</small><b>${named.length}곳</b><small>${none?`업체 안 적은 현장 ${none.js.length}곳`:list.length?"모든 현장에 업체를 적었어요":"—"}</small></div>
+    ${top?`<div class="tile"><small>가장 많은 업체</small><b class="rv-top">${esc(top.k)}</b><small>${won(top.r)} · 매출의 ${pct(top.r,R)}</small></div>`:""}`;
+  const max=Math.max(1,...rows.map(x=>x.r));
+  $("rvList").innerHTML=rows.length?rows.map(x=>{const key=x.k||RV_NONE,open=rvOpen.has(key);
+    const head=`<tr class="rv-row${open?" open":""}${x.k?"":" rv-none"}" data-rv="${esc(key)}" tabindex="0" aria-expanded="${open}"><td class="job"><b><span class="rv-car" aria-hidden="true">${open?"▾":"▸"}</span>${x.k?esc(x.k):"업체 안 적음"}</b>${x.k?"":`<small>개인 고객 등</small>`}<small class="m-only">${x.js.length}곳</small></td><td class="num d-only">${x.js.length}</td><td class="num" data-l="매출">${won(x.r)}</td><td class="num" data-l="비율">${pct(x.r,R)}</td><td class="barcell">${bar(x.r,max)}</td></tr>`;
+    if(!open)return head;
+    const js=[...x.js].sort((a,b)=>jobMonth(a).localeCompare(jobMonth(b))||a.name.localeCompare(b.name,"ko"));
+    return head+`<tr class="rv-jobs"><td colspan="5"><ul class="rv-jl">${js.map(j=>`<li><button type="button" class="linkish rv-jn" data-j="${esc(j.id)}">${esc(j.name)}</button><span class="hint rv-m">${+jobMonth(j).slice(5)}월</span><b class="num rv-a">${won(amt(j))}</b>${x.k?"":`<span class="rv-set"><input class="rv-co" data-rvco="${esc(j.id)}" list="coList" maxlength="40" autocomplete="off" placeholder="업체 적기" aria-label="${esc(j.name)} 업체"><button class="btn sm" type="button" data-rvsave="${esc(j.id)}">저장</button></span>`}</li>`).join("")}</ul></td></tr>`;}).join("")
+    :`<tr><td colspan="5" class="hint">이 기간에 계약금액을 넣은 현장이 없어요.</td></tr>`;
+  $("rvNote").innerHTML=`업체는 현장 <b>수정</b>이나 <b>+ 현장 추가</b>에서 적어요(일 맡긴 곳, 개인 고객이면 비워 두기). 업체 줄을 누르면 그 업체 현장이 펼쳐져요. 매출은 계약금액(부가세 별도 계약은 부가세 뺀 금액)이고, 기준 달은 손익과 같이 시공을 시작한 달이에요.`;}
+const coNames=()=>[...new Set(jobs.map(j=>j.i.co).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));
+async function saveRvCo(jid){const j=jobs.find(x=>x.id===jid),inp=document.querySelector(`[data-rvco="${CSS.escape(jid)}"]`),b=document.querySelector(`[data-rvsave="${CSS.escape(jid)}"]`);
+  const v=(inp&&inp.value||"").trim().slice(0,40);if(!j||!v){if(inp)inp.focus();return;}
+  if(b)b.disabled=true;const ok=await jobWrite(j,{i:{...j.i,co:v}});if(b)b.disabled=false;
+  if(!ok){if(b)b.textContent="다시 저장";return;}rvOpen.add(v);render();}
+document.addEventListener("click",e=>{const s=e.target.closest("[data-rvsave]");if(s){saveRvCo(s.dataset.rvsave);return;}
+  const r=e.target.closest("tr[data-rv]");if(r){const k=r.dataset.rv;if(rvOpen.has(k))rvOpen.delete(k);else rvOpen.add(k);renderSales();}});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter"||!e.target.closest)return;
+  if(e.target.matches&&e.target.matches("[data-rvco]")){e.preventDefault();saveRvCo(e.target.dataset.rvco);return;}
+  const r=e.target.closest("tr[data-rv],tr[data-bym],tr[data-by]");if(r){e.preventDefault();r.click();}});
+
+/* 03 매출 · 매입 › 매입: 한 달에 한 번 그 달 자재·외주 매입을 사장님이 직접 적음.
+   expenses 표에 cat = '자재·외주 매입', day = 그 달 1일로 저장(업데이트 10 표 그대로, SQL 필요 없음). 거래처마다 나눠 적어도 됨.
+   월별 표 = 직접 적은 매입 + 현장에 적은 매입(있으면) = 손익의 매입과 같은 숫자 */
+let buyEdit=null,buyYm="";
+const prevYM=()=>{const [y,m]=curYM().split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${pad(m-1)}`;};
+function renderBuy(counted){
+  $("byUpdate").hidden=pay09;$("byBody").hidden=!pay09;$("byFilt").hidden=!pay09;if(!pay09)return;
+  if(buyYm&&+buyYm.slice(0,4)!==salesY)buyYm="";
+  const yms=yearMonths(salesY),rows=expenses.filter(x=>x.cat===BUY_EXP),cur=curYM(),pm=prevYM();
+  const ms=yms.map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{ym,k:k+1,d:expSum([ym],"buy"),n:rows.filter(x=>expIn(x,ym)).length,j:js.reduce((a,j)=>a+jobBuy(j),0),r:js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0)};});
+  const anyJ=ms.some(x=>x.j),D=ms.reduce((a,x)=>a+x.d,0),J=ms.reduce((a,x)=>a+x.j,0),R=ms.reduce((a,x)=>a+x.r,0),T=D+J;
+  const mo=ym=>`${+ym.slice(5)}월`,dOf=ym=>expSum([ym],"buy"),nOf=ym=>rows.filter(x=>expIn(x,ym)).length;
+  const mt=(ym,l)=>{const v=dOf(ym);return`<div class="tile${!v&&ym===pm?" warn":""}"><small>${l} (${mo(ym)})</small><b>${v?won(v):"아직 안 적음"}</b><small>${v?`${nOf(ym)}건 적음`:`<button class="linkish" type="button" data-bym="${ym}">${mo(ym)} 매입 적기</button>`}</small></div>`;};
+  $("byTiles").innerHTML=`<div class="tile"><small>${salesY}년 매입</small><b>${won(T)}</b><small>${R?`매출의 ${pct(T,R)}`:"—"}${J?` · 현장 매입 ${won(J)} 포함`:""}</small></div>${mt(pm,"지난 달")}${mt(cur,"이번 달")}`;
+  $("byHead").innerHTML=`<tr><th>월</th><th class="num">직접 적은 매입</th>${anyJ?`<th class="num">현장 매입</th><th class="num">합계</th>`:""}<th class="num">매출 대비</th><th></th></tr>`;
+  const max=Math.max(1,...ms.map(x=>x.d+x.j));
+  $("byMonths").innerHTML=ms.map(x=>{const t=x.d+x.j;
+    return`<tr data-bym="${x.ym}" tabindex="0" class="${t||x.ym===pm||x.ym===cur||x.ym===buyYm?"":"zero"}${x.ym===buyYm?" on":""}"><td class="job"><b>${x.k}월</b>${x.n?`<small>${x.n}건</small>`:x.ym===pm?` <span class="tag late">안 적음</span>`:""}</td><td class="num" data-l="직접 적은 매입">${x.d?won(x.d):"—"}</td>${anyJ?`<td class="num" data-l="현장 매입">${x.j?won(x.j):"—"}</td><td class="num" data-l="합계"><b>${t?won(t):"—"}</b></td>`:""}<td class="num" data-l="매출 대비">${x.r&&t?pct(t,x.r):"—"}</td><td class="barcell">${bar(t,max,"cost")}</td></tr>`;}).join("");
+  const shown=rows.filter(x=>buyYm?expIn(x,buyYm):yms.some(m=>expIn(x,m))).sort((a,b)=>b.day.localeCompare(a.day)||(b.note>a.note?-1:1));
+  $("byListTitle").innerHTML=buyYm?`${salesY}년 ${mo(buyYm)}에 적은 매입 <button class="linkish" type="button" id="byAll">1년 전체 보기</button>`:`${salesY}년에 적은 매입`;
+  $("byList").innerHTML=shown.length?shown.map(x=>`<tr data-by="${esc(x.id)}" tabindex="0"${x.id===buyEdit?` class="on"`:""}><td><span class="d">${mo(x.day.slice(0,7))}</span>${x.day.slice(8)!=="01"?` <small class="hint">${fmt(x.day)}</small>`:""}</td><td class="num push">${won(x.amount)}${x.repeat?` <span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span>`:""}</td><td class="full">${x.bank_id?`<span class="tag wait">통장</span> `:""}${x.note?esc(x.note):`<span class="hint">—</span>`}</td></tr>`).join("")
+    :`<tr><td colspan="3" class="hint">${buyYm?`${mo(buyYm)}에 적은 매입이 없어요. 위에서 적어 주세요.`:"이 해에 적은 매입이 없어요. 위에서 적어 주세요."}</td></tr>`;}
+function fillBuyForm(x){buyEdit=x?x.id:null;
+  $("by-month").value=x?x.day.slice(0,7):(buyYm||curYM());$("by-amt").value=x?comma(x.amount):"";$("by-note").value=x?x.note:"";
+  $("by-save").textContent=x?"고치기":"매입 추가";$("by-formTitle").textContent=x?"매입 고치기":"매입 적기";$("by-del").hidden=!x;$("by-cancel").hidden=!x;$("by-err").hidden=true;}
+async function saveBuy(){const ym=$("by-month").value,old=buyEdit?expenses.find(x=>x.id===buyEdit):null;
+  const err=t=>{$("by-err").textContent=t;$("by-err").hidden=false;};
+  if(!/^\d{4}-\d{2}$/.test(ym))return err("어느 달 매입인지 골라 주세요.");
+  const amount=toNum($("by-amt").value);if(!amount)return err("금액을 넣어 주세요.");
+  const row={day:old&&old.day.slice(0,7)===ym?old.day:`${ym}-01`,cat:BUY_EXP,amount,note:$("by-note").value.trim(),repeat:!!(old&&old.repeat),until:old&&old.repeat?old.until:""};
+  $("by-save").disabled=true;
+  const {data,error}=old?await sb.from("expenses").update(row).eq("id",old.id).select():await sb.from("expenses").insert(row).select();
+  $("by-save").disabled=false;if(error)return err("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");
+  const r=data&&data[0]?normExp(data[0]):null;if(r){expenses=expenses.filter(x=>x.id!==r.id);expenses.push(r);}
+  buyYm=ym;salesY=+ym.slice(0,4);fillBuyForm(null);renderSales();}
+async function delBuy(){if(!buyEdit)return;const gone=expenses.find(x=>x.id===buyEdit);const {error}=await sb.from("expenses").delete().eq("id",buyEdit);
+  if(error){$("by-err").textContent="지우지 못했어요. 다시 눌러 주세요.";$("by-err").hidden=false;return;}
+  expenses=expenses.filter(x=>x.id!==buyEdit);fillBuyForm(null);renderSales();
+  if(gone&&gone.bank_id)bankUnlinkExp(gone.bank_id,gone.id).then(()=>{renderBank();renderHome();});}
+$("by-save").onclick=saveBuy;$("by-del").onclick=delBuy;$("by-cancel").onclick=()=>{fillBuyForm(null);renderSales();};
+fillBuyForm(null);
+document.addEventListener("click",e=>{if(e.target.id==="byAll"){buyYm="";if(!buyEdit)$("by-month").value=curYM();renderSales();return;}
+  const r=e.target.closest("[data-by]");if(r){const x=expenses.find(o=>o.id===r.dataset.by);if(x){fillBuyForm(x);renderSales();$("by-form").scrollIntoView({behavior:"smooth",block:"center"});}return;}
+  const m=e.target.closest("[data-bym]");if(m){const ym=m.dataset.bym,tile=m.tagName!=="TR";
+    if(+ym.slice(0,4)!==salesY){salesY=+ym.slice(0,4);salesM=0;}
+    buyYm=!tile&&buyYm===ym?"":ym;if(!buyEdit)$("by-month").value=buyYm||curYM();renderSales();
+    if(buyYm){$("by-formTitle").scrollIntoView({behavior:"smooth",block:"start"});if(tile)setTimeout(()=>$("by-amt").focus({preventScroll:true}),350);}}});
 
 /* 견적서 (관리자). 앱에서 품목을 넣어 작성 → 미리보기·인쇄(PDF) → 고객에게 링크(est.html?t=열쇠) → 계약으로 확정하면 계약금액·입금 일정이 수금·결산에 들어감.
    같은 견적의 2차·3차는 base(처음 견적 id)로 묶음. 회사 정보·도장과 단가표는 est_conf */
@@ -882,7 +965,11 @@ function estRefresh(){loadEst().then(()=>{if(!isAdmin)return;renderEst();renderH
    찾기(현장·주소·전화·파일 이름) · 분류(대기중·진행중·종료 · 견적서 없음) · 눌러서 열기 · 그 자리에서 올리기·지우기.
    2026-11부터 앱에서 견적서를 쓰는 기능은 안 씀(견적서는 엑셀로 만들어 현장에 올림). 예전에 앱에서 만든 견적서는 아래 접힌 칸에서 그대로 열림 */
 let esQ="",esFcat="",efErr="";
-const estFiles=j=>filesOf(j.id,"estimate").sort((a,b)=>(b.created_at||"").localeCompare(a.created_at||""));
+/* 05 자료 보관: 도면(사무실 직원도) · 견적서(관리자). 같은 모양으로 그림. p = 화면 id 앞글자 */
+const DOCK={estimate:{p:"es",l:"견적서",t:"est"},drawing:{p:"dw",l:"도면",t:"dwg"}};
+const docSt={drawing:{q:"",cat:"",err:""}};
+const docFiles=(j,kind)=>filesOf(j.id,kind).sort((a,b)=>(b.created_at||"").localeCompare(a.created_at||""));
+const estFiles=j=>docFiles(j,"estimate");
 const fileDay=f=>locDay(f.created_at)||(f.created_at||"").slice(0,10);
 const fDate=d=>!d?"—":d.slice(0,4)===TODAY.slice(0,4)?fmt(d):d.slice(2).replace(/-/g,".");
 function fType(f){const n=(f.name||"").toLowerCase(),m=(f.mime||"").toLowerCase();
@@ -893,35 +980,39 @@ function fType(f){const n=(f.name||"").toLowerCase(),m=(f.mime||"").toLowerCase(
   return["etc","파일"];}
 /* 견적서 파일 한 줄 (del: 지우기 단추까지) */
 const estFileLi=(f,del)=>{const [k,l]=fType(f);return`<li><span class="ftype ft-${k}">${l}</span><button type="button" class="fname" data-fid="${esc(f.id)}" title="${esc(f.name)}">${esc(f.name)}</button><span class="fmeta">${fDate(fileDay(f))} · ${fsize(+f.size||0)}</span>${del?`<button type="button" class="fdel" data-fdel="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">삭제</button>`:""}</li>`;};
-const estWaitLi=j=>pending.filter(p=>p.kind==="estimate"&&p.jid===j.id).map(p=>`<li><span class="fname" style="color:var(--muted)">${esc(p.file.name)}</span><span class="fmeta">올리는 중…</span></li>`).join("");
-const estPick=(j,label)=>`<label class="btn ghost sm">${label}<input type="file" multiple class="espick" data-jid="${esc(j.id)}"></label><label class="btn ghost sm">사진 찍기<input type="file" accept="image/*" capture="environment" class="espick" data-jid="${esc(j.id)}"></label>`;
-function esHit(j,q){if(!q)return true;
-  if([j.name,j.item,j.addr,j.i.tel].join(" ").toLowerCase().includes(q))return true;
-  if(estFiles(j).some(f=>(f.name||"").toLowerCase().includes(q)))return true;
+const docWaitLi=(j,kind)=>pending.filter(p=>p.kind===kind&&p.jid===j.id).map(p=>`<li><span class="fname" style="color:var(--muted)">${esc(p.file.name)}</span><span class="fmeta">올리는 중…</span></li>`).join("");
+const estWaitLi=j=>docWaitLi(j,"estimate");
+const docPick=(j,label,kind)=>`<label class="btn ghost sm">${label}<input type="file" multiple class="espick" data-kind="${kind}" data-jid="${esc(j.id)}"></label><label class="btn ghost sm">사진 찍기<input type="file" accept="image/*" capture="environment" class="espick" data-kind="${kind}" data-jid="${esc(j.id)}"></label>`;
+const estPick=(j,label)=>docPick(j,label,"estimate");
+function esHit(j,q,kind="estimate"){if(!q)return true;
+  if([j.name,j.item,j.addr,j.i.tel,j.i.co].join(" ").toLowerCase().includes(q))return true;
+  if(docFiles(j,kind).some(f=>(f.name||"").toLowerCase().includes(q)))return true;
   const d=q.replace(/[^\d]/g,"");return d.length>=3&&d.length===q.replace(/[\s-]/g,"").length&&String(j.i.tel||"").replace(/\D/g,"").includes(d);}
-function esCard(j){const fs=estFiles(j),w=estWaitLi(j);
-  return`<div class="wg-card es-card${fs.length?"":" none"}"><div class="wg-head"><button type="button" class="wg-job wg-name" data-j="${esc(j.id)}">${esc(j.name)}</button>${stageTag(j)}${fs.length?`<span class="hint es-n">견적서 ${fs.length}개</span>`:""}</div>
+function esCard(j,kind="estimate"){const fs=docFiles(j,kind),w=docWaitLi(j,kind),L=DOCK[kind].l;
+  return`<div class="wg-card es-card${fs.length?"":" none"}"><div class="wg-head"><button type="button" class="wg-job wg-name" data-j="${esc(j.id)}">${esc(j.name)}</button>${stageTag(j)}${fs.length?`<span class="hint es-n">${L} ${fs.length}개</span>`:""}</div>
     ${sub(j)?`<div class="wg-line">${sub(j)}</div>`:""}
-    <ul class="flist es-files">${fs.map(f=>estFileLi(f,true)).join("")}${w}${!fs.length&&!w?`<li class="none">아직 올린 견적서가 없어요.</li>`:""}</ul>
-    <div class="es-up">${estPick(j,"파일 올리기")}</div></div>`;}
-function renderEst(){if(!isAdmin)return;
-  const q=esQ.trim().toLowerCase(),has=j=>estFiles(j).length>0,stOf=k=>j=>jobStage(j)===k;
-  const cats=[["","전체",has],...["wait","run","end"].map(k=>[k,JOB_STAGE[k],j=>has(j)&&stOf(k)(j)]),["none","견적서 없음",j=>!ended(j)&&!has(j)]];
-  if(!cats.some(c=>c[0]===esFcat))esFcat="";
-  const cur=cats.find(c=>c[0]===esFcat);
-  $("esCats").innerHTML=cats.map(([k,l,fn])=>`<button class="chip${k===esFcat?" on":""}" type="button" data-esf="${k}" aria-pressed="${k===esFcat}">${l} <b>${jobs.filter(fn).length}</b></button>`).join("");
-  /* 찾을 때는 견적서를 안 올린 현장도 같이 보여 줌 (바로 올릴 수 있게). 분류를 골랐으면 그 안에서 */
-  const inCat=!q?cur[2]:esFcat===""?()=>true:esFcat==="none"?cur[2]:stOf(esFcat),last=j=>(estFiles(j)[0]||{}).created_at||"";
-  const list=jobs.filter(j=>inCat(j)&&esHit(j,q)).sort((a,b)=>last(b).localeCompare(last(a))||["run","wait","end"].indexOf(jobStage(a))-["run","wait","end"].indexOf(jobStage(b))||a.name.localeCompare(b.name,"ko"));
-  $("esFiles").innerHTML=list.map(esCard).join("");
-  $("esNote").innerHTML=q?`‘${esc(esQ.trim())}’ 찾은 현장 ${list.length}곳${esFcat?` (<b>${cur[1]}</b> 안에서)`:""}. <button class="linkish" type="button" id="esQClear">검색 지우기</button>`
-    :esFcat==="none"&&list.length?"아직 견적서를 안 올린 현장이에요 (종료 현장 빼고). <b>파일 올리기</b>를 누르면 그 현장에 바로 들어가요.":"";
-  $("esNote").hidden=!$("esNote").innerHTML;
-  $("esErr").textContent=efErr;$("esErr").hidden=!efErr;
-  $("esEmpty").innerHTML=q?"찾는 현장이 없어요. 이름이나 주소를 다르게 넣어 보세요.":!jobs.length?"아직 등록된 현장이 없어요.":esFcat==="none"?"종료 전인 현장에는 모두 견적서가 있어요."
-    :esFcat?`${cur[1]} 현장 중에 견적서를 올린 곳이 없어요.`:`아직 올린 견적서가 없어요. 위의 <b>견적서 없음</b>을 누르면 현장마다 바로 올릴 수 있어요.`;
-  $("esEmpty").hidden=list.length>0;
-  renderOldEst();}
+    <ul class="flist es-files">${fs.map(f=>estFileLi(f,true)).join("")}${w}${!fs.length&&!w?`<li class="none">아직 올린 ${L}${kind==="drawing"?"이":"가"} 없어요.</li>`:""}</ul>
+    <div class="es-up">${docPick(j,"파일 올리기",kind)}</div></div>`;}
+/* 현장별 도면 · 견적서 목록. 찾기(현장·주소·전화·업체·파일 이름) · 분류(대기중·진행중·종료 · 없음) · 그 자리에서 올리기 */
+function renderDocs(kind){const D=DOCK[kind],P=D.p,L=D.l,st=kind==="estimate"?{q:esQ,cat:esFcat,err:efErr}:docSt[kind];
+  const q=st.q.trim().toLowerCase(),has=j=>docFiles(j,kind).length>0,stOf=k=>j=>jobStage(j)===k;
+  const cats=[["","전체",has],...["wait","run","end"].map(k=>[k,JOB_STAGE[k],j=>has(j)&&stOf(k)(j)]),["none",`${L} 없음`,j=>!ended(j)&&!has(j)]];
+  let cat=cats.some(c=>c[0]===st.cat)?st.cat:"";if(kind==="estimate")esFcat=cat;else st.cat=cat;
+  const cur=cats.find(c=>c[0]===cat);
+  $(P+"Cats").innerHTML=cats.map(([k,l,fn])=>`<button class="chip${k===cat?" on":""}" type="button" data-docf="${kind}:${k}" aria-pressed="${k===cat}">${l} <b>${jobs.filter(fn).length}</b></button>`).join("");
+  /* 찾을 때는 안 올린 현장도 같이 보여 줌 (바로 올릴 수 있게). 분류를 골랐으면 그 안에서 */
+  const inCat=!q?cur[2]:cat===""?()=>true:cat==="none"?cur[2]:stOf(cat),last=j=>(docFiles(j,kind)[0]||{}).created_at||"";
+  const list=jobs.filter(j=>inCat(j)&&esHit(j,q,kind)).sort((a,b)=>last(b).localeCompare(last(a))||["run","wait","end"].indexOf(jobStage(a))-["run","wait","end"].indexOf(jobStage(b))||a.name.localeCompare(b.name,"ko"));
+  $(P+"Files").innerHTML=list.map(j=>esCard(j,kind)).join("");
+  $(P+"Note").innerHTML=q?`‘${esc(st.q.trim())}’ 찾은 현장 ${list.length}곳${cat?` (<b>${cur[1]}</b> 안에서)`:""}. <button class="linkish" type="button" data-docclr="${kind}">검색 지우기</button>`
+    :cat==="none"&&list.length?`아직 ${L}${kind==="drawing"?"을":"를"} 안 올린 현장이에요 (종료 현장 빼고). <b>파일 올리기</b>를 누르면 그 현장에 바로 들어가요.`:"";
+  $(P+"Note").hidden=!$(P+"Note").innerHTML;
+  $(P+"Err").textContent=st.err;$(P+"Err").hidden=!st.err;
+  $(P+"Empty").innerHTML=q?"찾는 현장이 없어요. 이름이나 주소를 다르게 넣어 보세요.":!jobs.length?"아직 등록된 현장이 없어요.":cat==="none"?`종료 전인 현장에는 모두 ${L}${kind==="drawing"?"이":"가"} 있어요.`
+    :cat?`${cur[1]} 현장 중에 ${L}${kind==="drawing"?"을":"를"} 올린 곳이 없어요.`:`아직 올린 ${L}${kind==="drawing"?"이":"가"} 없어요. 위의 <b>${L} 없음</b>을 누르면 현장마다 바로 올릴 수 있어요.`;
+  $(P+"Empty").hidden=list.length>0;}
+function renderEst(){if(!isAdmin)return;renderDocs("estimate");renderOldEst();}
+function renderDwg(){if(crewAs)return;renderDocs("drawing");}
 /* 현장 보기 · 정산 보기의 견적서: 올린 파일(최근 것 위) + 바로 올리기. 예전에 앱에서 만든 견적서가 있으면 그 아래에 */
 function jvEst(j){const fs=estFiles(j),w=estWaitLi(j),old=est10?estOfJob(j.id):[],err=qe.jid===j.id&&qe.esErr;
   return`<div class="dsec jv-est"><h3>견적서${fs.length?` <span class="hint">${fs.length}개</span>`:""}</h3>
@@ -1123,15 +1214,19 @@ $("es-job").onchange=()=>{const j=jobs.find(x=>x.id===$("es-job").value);if(!j)r
   if(!$("es-cname").value.trim())$("es-cname").value=j.name;if(!$("es-cphone").value.trim())$("es-cphone").value=j.i.tel;if(!$("es-caddr").value.trim())$("es-caddr").value=j.addr;if(!$("es-title").value.trim())$("es-title").value=j.item;};
 $("esEdit").addEventListener("input",esSum);$("esEdit").addEventListener("change",esSum);
 /* 현장별 견적서: 찾기 · 분류 · 올리기 */
-$("esQ").addEventListener("input",()=>{esQ=$("esQ").value;renderEst();});
-$("esQ").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("esQ").blur();}if(e.key==="Escape"&&$("esQ").value){$("esQ").value="";esQ="";renderEst();}});
-document.addEventListener("click",e=>{if(e.target.id==="esQClear"){$("esQ").value="";esQ="";renderEst();return;}
-  const c=e.target.closest("[data-esf]");if(c){esFcat=esFcat===c.dataset.esf?"":c.dataset.esf;renderEst();}});
+const docSet=(kind,k,v)=>{if(kind==="estimate"){if(k==="q")esQ=v;else if(k==="cat")esFcat=v;else efErr=v;}else docSt[kind][k]=v;};
+const docGet=(kind,k)=>kind==="estimate"?{q:esQ,cat:esFcat,err:efErr}[k]:docSt[kind][k];
+const docRender=kind=>kind==="estimate"?renderEst():renderDwg();
+Object.keys(DOCK).forEach(kind=>{const inp=$(DOCK[kind].p+"Q");
+  inp.addEventListener("input",()=>{docSet(kind,"q",inp.value);docRender(kind);});
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur();}if(e.key==="Escape"&&inp.value){inp.value="";docSet(kind,"q","");docRender(kind);}});});
+document.addEventListener("click",e=>{const x=e.target.closest("[data-docclr]");if(x){const kind=x.dataset.docclr;$(DOCK[kind].p+"Q").value="";docSet(kind,"q","");docRender(kind);return;}
+  const c=e.target.closest("[data-docf]");if(c){const [kind,k]=c.dataset.docf.split(":");docSet(kind,"cat",docGet(kind,"cat")===k?"":k);docRender(kind);}});
 document.addEventListener("change",async e=>{const inp=e.target;if(!inp.classList||!inp.classList.contains("espick"))return;
-  const jid=inp.dataset.jid,list=[...inp.files];inp.value="";efErr="";if(!jobs.some(j=>j.id===jid))return;
-  const err=m=>{efErr=m;if(viewing===jid)qe={...qe,jid,esErr:m};};if(viewing===jid)qe={...qe,jid,esErr:""};
+  const kind=DOCK[inp.dataset.kind]?inp.dataset.kind:"estimate",jid=inp.dataset.jid,list=[...inp.files];inp.value="";docSet(kind,"err","");if(!jobs.some(j=>j.id===jid))return;
+  const err=m=>{docSet(kind,"err",m);if(kind==="estimate"&&viewing===jid)qe={...qe,jid,esErr:m};};if(kind==="estimate"&&viewing===jid)qe={...qe,jid,esErr:""};
   for(const file of list){if(file.size>MAX_BYTES){err(`"${file.name}"은(는) 50MB가 넘어서 올릴 수 없어요.`);render();continue;}
-    await uploadOne(jid,"estimate",file,"",err);}
+    await uploadOne(jid,kind,file,"",err);}
   render();});
 document.addEventListener("click",e=>{const c=e.target.closest("[data-escat]");if(c){estCat=estCat===c.dataset.escat?"":c.dataset.escat;renderEst();return;}
   const n=e.target.closest("[data-esnew]");if(n){const j=jobs.find(x=>x.id===n.dataset.esnew);if(!$("jobSheet").hidden)closeView();openEst(null,{d:newEstData(j),job_id:j?j.id:""});return;}
@@ -1290,7 +1385,7 @@ document.addEventListener("click",async e=>{
 
 function openForm(j){editing=j||null;dayPick={days:JSON.parse(JSON.stringify((j&&j.i.days)||{})),off:new Set((j&&j.i.off)||[])};$("formTitle").textContent=j?`${j.name} 수정`:"새 현장 등록";$("delBtn").hidden=!j;$("f-err").hidden=true;$("delConfirm").hidden=true;
   const v=j||norm("",{});
-  $("f-name").value=v.name;$("f-tel").value=v.i.tel;$("f-item").value=v.item;$("f-addr").value=v.addr;
+  $("f-name").value=v.name;$("f-co").value=v.i.co;$("f-tel").value=v.i.tel;$("f-item").value=v.item;$("f-addr").value=v.addr;
   $("f-gate").value=v.i.gate;$("f-door").value=v.i.door;$("f-newmgr").value="";renderMgrPick(v.i.mgr);
   $("f-mdate").value=v.m.date;$("f-mtime").value=v.m.time||"";$("f-mdone").checked=v.m.done;
   const fl=v.i.fl;$("f-dwby").value=fl.dw.by;$("f-dwdue").value=fl.dw.due;$("f-dwok").value=fl.dw.ok;$("f-prhow").value=fl.pr.how;$("f-prout").value=fl.pr.out;$("f-prdue").value=fl.pr.due;$("f-prok").value=fl.pr.ok;
@@ -1317,7 +1412,7 @@ $("addAs").onclick=()=>asRow();
 $("addBtn").onclick=()=>openQuick();
 /* 빠른 등록: 새 문의는 고객명·전화·주소·실측일만 받아 바로 저장. 나머지는 '자세히 입력'(전체 입력 화면)이나 나중에 수정에서 */
 let quickFrom=null;
-function openQuick(){["qa-name","qa-tel","qa-addr","qa-mdate","qa-mtime"].forEach(id=>$(id).value="");$("qa-err").hidden=true;$("qa-dup").hidden=true;
+function openQuick(){["qa-name","qa-co","qa-tel","qa-addr","qa-mdate","qa-mtime"].forEach(id=>$(id).value="");$("qa-err").hidden=true;$("qa-dup").hidden=true;
   quickFrom=document.activeElement;$("quickSheet").hidden=false;document.body.style.overflow="hidden";$("qa-name").focus();}
 function closeQuick(){$("quickSheet").hidden=true;if($("jobSheet").hidden)document.body.style.overflow="";if(quickFrom&&quickFrom.isConnected&&quickFrom.focus)quickFrom.focus({preventScroll:true});quickFrom=null;}
 function quickDup(){const n=telNum($("qa-tel").value),same=n?jobs.filter(j=>telNum(j.i.tel)===n):[];
@@ -1327,11 +1422,11 @@ $("quickSheet").addEventListener("click",e=>{if(e.target===$("quickSheet"))close
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("quickSheet").hidden)closeQuick();});
 $("qa-tel").addEventListener("input",quickDup);
 ["qa-tel","f-tel"].forEach(id=>$(id).addEventListener("change",()=>{$(id).value=fmtTel($(id).value);if(id==="qa-tel")quickDup();}));
-$("qa-more").onclick=()=>{const v={name:$("qa-name").value.trim(),tel:fmtTel($("qa-tel").value),addr:$("qa-addr").value.trim(),mdate:$("qa-mdate").value,mtime:$("qa-mtime").value};
-  closeQuick();tab("board");openForm(null);$("f-name").value=v.name;$("f-tel").value=v.tel;$("f-addr").value=v.addr;$("f-mdate").value=v.mdate;$("f-mtime").value=v.mtime;updateMsg();};
+$("qa-more").onclick=()=>{const v={name:$("qa-name").value.trim(),co:$("qa-co").value.trim(),tel:fmtTel($("qa-tel").value),addr:$("qa-addr").value.trim(),mdate:$("qa-mdate").value,mtime:$("qa-mtime").value};
+  closeQuick();tab("board");openForm(null);$("f-name").value=v.name;$("f-co").value=v.co;$("f-tel").value=v.tel;$("f-addr").value=v.addr;$("f-mdate").value=v.mdate;$("f-mtime").value=v.mtime;updateMsg();};
 $("quickForm").addEventListener("submit",async e=>{e.preventDefault();const name=$("qa-name").value.trim();
   if(!name){$("qa-err").textContent="고객명을 넣어 주세요.";$("qa-err").hidden=false;$("qa-name").focus();return;}
-  const data={name,item:"",addr:$("qa-addr").value.trim(),m:{date:$("qa-mdate").value,time:$("qa-mdate").value?okTime($("qa-mtime").value):"",done:false},i:{start:"",end:"",crew:[],tel:fmtTel($("qa-tel").value)},f:{done:false,extra:[],as:[]},updated_at:new Date().toISOString()};
+  const data={name,item:"",addr:$("qa-addr").value.trim(),m:{date:$("qa-mdate").value,time:$("qa-mdate").value?okTime($("qa-mtime").value):"",done:false},i:{start:"",end:"",crew:[],tel:fmtTel($("qa-tel").value),...($("qa-co").value.trim()?{co:$("qa-co").value.trim().slice(0,40)}:{})},f:{done:false,extra:[],as:[]},updated_at:new Date().toISOString()};
   $("qa-save").disabled=true;$("qa-err").hidden=true;
   const {data:rows,error}=await sb.from("jobs").insert(data).select();$("qa-save").disabled=false;
   if(error||!rows||!rows[0]){$("qa-err").textContent="저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";$("qa-err").hidden=false;return;}
@@ -1362,7 +1457,7 @@ $("saveBtn").onclick=async()=>{const name=$("f-name").value.trim();
   const extra=[...$("f-extras").children].map(r=>{const [d,p,n]=r.querySelectorAll("input");return{date:d.value,people:+p.value||0,note:n.value.trim()}}).filter(x=>x.date&&x.people>0);
   const as=[...$("f-as").children].map(r=>({date:r.querySelector("input[type=date]").value,crew:r.querySelector("select").value,note:r.querySelector(".note input").value.trim(),done:r.querySelector("input[type=checkbox]").checked,...(r.dataset.cid?{cid:r.dataset.cid}:{})})).filter(a=>a.date||a.note);
   const data={name,item:$("f-item").value.trim(),addr:$("f-addr").value.trim(),
-    m:{date:$("f-mdate").value,time:$("f-mdate").value?okTime($("f-mtime").value):"",done:$("f-mdone").checked},i:{start:s,end:e||s,crew,days,off,sat,sun,color:getColor(),tel:fmtTel($("f-tel").value),gate:$("f-gate").value.trim(),door:$("f-door").value.trim(),mgr:pickedMgr(),
+    m:{date:$("f-mdate").value,time:$("f-mdate").value?okTime($("f-mtime").value):"",done:$("f-mdone").checked},i:{start:s,end:e||s,crew,days,off,sat,sun,color:getColor(),tel:fmtTel($("f-tel").value),co:$("f-co").value.trim().slice(0,40),gate:$("f-gate").value.trim(),door:$("f-door").value.trim(),mgr:pickedMgr(),
       apps:readApps(),chk:$("f-chk").value.split("\n").map(x=>x.trim()).filter(Boolean),
       fl:{ct:editing?editing.i.fl.ct:"",dw:{by:$("f-dwby").value.trim(),due:$("f-dwdue").value,ok:$("f-dwok").value},pr:{how:$("f-prhow").value,out:$("f-prout").value.trim(),due:$("f-prdue").value,ok:$("f-prok").value}}},
     f:{...(editing&&!(editing.f.done&&!$("f-fdone").checked)?{closed:editing.f.closed,closedBy:editing.f.closedBy}:{}),done:$("f-fdone").checked,extra,as,asc:editing?(jobs.find(x=>x.id===editing.id)||editing).f.asc:[]},updated_at:new Date().toISOString()};
@@ -1470,10 +1565,10 @@ document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!
 
 /* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급. 세부 화면은 화면 위 탭.
    분류마다 마지막에 본 탭을 기억함. 관리자가 아니면 01 · 02만. 진행 흐름 · 시공자별 탭은 2026-12-07에 뺌(단계는 현장 보기 · 오늘 할 일에 그대로) */
-const GROUPS={home:["home"],site:["cal","board","as"],fin:["sales","exp","est"],money:["pay","wage","vend","bank"]};
-const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 매입",money:"04 수금 · 지급"};
-const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",as:"AS",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
-const STAFF_VIEWS=["home","board","cal","as"];
+const GROUPS={home:["home"],site:["cal","board","as"],fin:["rev","buy","exp","sales"],money:["pay","wage","vend","bank"],docs:["dwg","est"]};
+const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 매입",money:"04 수금 · 지급",docs:"05 자료 보관"};
+const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",as:"AS",dwg:"현장별 도면",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",rev:"업체별 매출",buy:"매입",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
+const STAFF_VIEWS=["home","board","cal","as","dwg"];
 const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEWS.includes(v));
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
@@ -1486,6 +1581,7 @@ function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hid
   $("pgTitle").textContent=VIEW_TITLE[which]||"";pgHead();closeSide();
   if(which==="as")renderAs();
   if(which==="est"&&isAdmin)renderEst();
+  if(which==="dwg")renderDwg();
   if(which==="bank"&&isAdmin){renderBank();bankStatus();}
   if(which==="home")renderHome();
   try{localStorage.setItem("nest-sub",JSON.stringify(lastSub));sessionStorage.setItem("nest-cur",which)}catch(e){}}
@@ -1532,7 +1628,7 @@ function renderFiles(){
 function safeExt(name){const m=/\.([A-Za-z0-9]{1,8})$/.exec(name||"");return m?m[1].toLowerCase():"bin";}
 const rid=()=>`${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
 async function uploadOne(jobId,kind,file,stage="",onErr=showErr){
-  const tmp={kind,file,stage,busy:true,jid:jobId};pending.push(tmp);renderFiles();if(kind==="estimate"){if(isAdmin)renderEst();if(viewing===jobId)renderView();}
+  const tmp={kind,file,stage,busy:true,jid:jobId};pending.push(tmp);renderFiles();if(kind==="estimate"){if(isAdmin)renderEst();if(viewing===jobId)renderView();}if(kind==="drawing")renderDwg();
   try{
     const path=`${jobId}/${kind}/${rid()}.${safeExt(file.name)}`;
     const {error:ue}=await sb.storage.from(BUCKET).upload(path,file,{contentType:file.type||"application/octet-stream",upsert:false});
@@ -1951,8 +2047,8 @@ const OX=b=>b?"O":"";
 function backupSheets(){
   const list=[...jobs].sort((a,b)=>(a.i.start||a.m.date||"9999").localeCompare(b.i.start||b.m.date||"9999")||a.name.localeCompare(b.name,"ko"));
   const sheets=[
-    {name:"현장",cols:[["현장",18,"s"],["상태",8,"s"],["품목",14,"s"],["주소",30,"s"],["고객 전화",15,"s"],["실측일",12,"d"],["실측 시간",8,"s"],["실측 완료",9,"s"],["시공 시작",12,"d"],["시공 끝",12,"d"],["작업일",7,"n"],["시공자",16,"s"],["날짜별 시공자",30,"s"],["주말 작업",10,"s"],["공동현관 비밀번호",16,"s"],["세대현관 비밀번호",16,"s"],["현장 담당자",22,"s"],["마감 완료",9,"s"],["추가 투입",9,"n"],["AS",6,"n"],["사진·파일",9,"n"],["진행 단계",10,"s"],["계약일",12,"d"],["설계 담당",12,"s"],["도면 확정 목표",12,"d"],["도면 확정일",12,"d"],["생산",11,"s"],["외주처",14,"s"],["납기",12,"d"],["생산 완료일",12,"d"]],
-      rows:list.map(j=>[j.name,JOB_STAGE[jobStage(j)],j.item,j.addr,j.i.tel,j.m.date,j.m.date?j.m.time:"",OX(j.m.done),j.i.start,j.i.end,j.i.start?workDays(j).length:"",crewAll(j).join(", "),dayCustom(j)?spanDays(j.i).map(d=>`${md(d)} ${(j.i.off||[]).includes(d)?"쉼":crewOn(j,d).join("·")||"미배정"}`).join(", "):"",[j.i.sat&&"토",j.i.sun&&"일"].filter(Boolean).join("·"),j.i.gate,j.i.door,j.i.mgr.join(", "),OX(j.f.done),j.f.extra.reduce((a,x)=>a+(+x.people||0),0)||"",j.f.as.length||"",files.filter(f=>f.job_id===j.id).length||"",FLOW_NAME[flowStage(j)],j.i.fl.ct,j.i.fl.dw.by,j.i.fl.dw.due,j.i.fl.dw.ok,PR_HOW[j.i.fl.pr.how]||"",j.i.fl.pr.out,j.i.fl.pr.due,j.i.fl.pr.ok])},
+    {name:"현장",cols:[["현장",18,"s"],["업체",14,"s"],["상태",8,"s"],["품목",14,"s"],["주소",30,"s"],["고객 전화",15,"s"],["실측일",12,"d"],["실측 시간",8,"s"],["실측 완료",9,"s"],["시공 시작",12,"d"],["시공 끝",12,"d"],["작업일",7,"n"],["시공자",16,"s"],["날짜별 시공자",30,"s"],["주말 작업",10,"s"],["공동현관 비밀번호",16,"s"],["세대현관 비밀번호",16,"s"],["현장 담당자",22,"s"],["마감 완료",9,"s"],["추가 투입",9,"n"],["AS",6,"n"],["사진·파일",9,"n"],["진행 단계",10,"s"],["계약일",12,"d"],["설계 담당",12,"s"],["도면 확정 목표",12,"d"],["도면 확정일",12,"d"],["생산",11,"s"],["외주처",14,"s"],["납기",12,"d"],["생산 완료일",12,"d"]],
+      rows:list.map(j=>[j.name,j.i.co,JOB_STAGE[jobStage(j)],j.item,j.addr,j.i.tel,j.m.date,j.m.date?j.m.time:"",OX(j.m.done),j.i.start,j.i.end,j.i.start?workDays(j).length:"",crewAll(j).join(", "),dayCustom(j)?spanDays(j.i).map(d=>`${md(d)} ${(j.i.off||[]).includes(d)?"쉼":crewOn(j,d).join("·")||"미배정"}`).join(", "):"",[j.i.sat&&"토",j.i.sun&&"일"].filter(Boolean).join("·"),j.i.gate,j.i.door,j.i.mgr.join(", "),OX(j.f.done),j.f.extra.reduce((a,x)=>a+(+x.people||0),0)||"",j.f.as.length||"",files.filter(f=>f.job_id===j.id).length||"",FLOW_NAME[flowStage(j)],j.i.fl.ct,j.i.fl.dw.by,j.i.fl.dw.due,j.i.fl.dw.ok,PR_HOW[j.i.fl.pr.how]||"",j.i.fl.pr.out,j.i.fl.pr.due,j.i.fl.pr.ok])},
     {name:"마감 추가 투입",cols:[["현장",18,"s"],["날짜",12,"d"],["인원",7,"n"],["메모",36,"s"]],
       rows:list.flatMap(j=>j.f.extra.map(x=>[j.name,x.date||"",+x.people||"",x.note||""]))},
     {name:"AS",cols:[["현장",18,"s"],["접수일",12,"d"],["받은 곳",8,"s"],["증상",36,"s"],["상태",14,"s"],["방문",28,"s"],["부품",24,"s"],["끝난 날",12,"d"],["메모",40,"s"]],
