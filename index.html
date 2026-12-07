@@ -100,7 +100,7 @@ tr:last-child td{border-bottom:0}
 .kv dd{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 @media (max-width:700px){.board{display:none}.cards{display:flex}}
 /* 시공자 화면 */
-body.crew-on #gnav,body.crew-on .subbar,body.crew-on #summary,body.crew-on #pushBtn,body.crew-on #v-del{display:none!important}
+body.crew-on #gnav,body.crew-on .subbar:not(.crew-tabs),body.crew-on #summary,body.crew-on #pushBtn,body.crew-on #v-del{display:none!important}
 .mine-pv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;background:var(--soon-bg);color:var(--soon);border-radius:8px;padding:10px 12px;font-size:13px;margin:0 0 12px}
 .mine-sub{margin:0 0 16px}
 .mine-sec{margin:0 0 22px}
@@ -157,8 +157,16 @@ body.crew-on #gnav,body.crew-on .subbar,body.crew-on #summary,body.crew-on #push
 .ac-set{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 220px;justify-content:flex-end}
 .ac-set select{font-size:14px;height:34px;min-width:0;flex:1 1 150px;max-width:220px}
 .ac-set .ac-name{font-size:14px;height:34px;min-width:0;flex:1 1 110px;max-width:170px;padding:0 10px}
-.ac-17{margin:4px 0 8px}
+.ac-17,.ac-18{margin:4px 0 8px}
 .ac-set.ac-nm{flex-basis:100%;justify-content:flex-start}
+.ac-perm{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.ac-perm[hidden]{display:none}
+.ac-perm .ac-chk{display:inline-flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;font-size:14px;font-weight:500;color:var(--fg);margin:0}
+.ac-perm .ac-chk input{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+body:not(.crew-on) .crew-tabs{display:none!important}
+body.crew-on #view-cal .cal-office{display:none}
+body:not(.crew-on) #view-cal .cal-crew{display:none}
+.jv-plain{font-weight:600}
 .ac-msg{flex-basis:100%;margin:0}
 .acct-wait-box{max-width:520px}
 .acct-wait-box .hint{line-height:1.7}
@@ -1125,6 +1133,9 @@ tbody tr:hover{background:var(--bg)}
   <div class="subbar" id="sub-home" hidden>
     <div class="tabs one" role="tablist" aria-label="오늘"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button></div>
   </div>
+  <div class="subbar crew-tabs" id="crewTabs" hidden>
+    <div class="tabs" role="tablist" aria-label="시공자 화면"><button class="tab" role="tab" id="ctab-mine" data-cv="mine" aria-selected="true">내 일정</button><button class="tab" role="tab" id="ctab-cal" data-cv="cal" aria-selected="false">달력</button></div>
+  </div>
   <div class="pg-head"><div class="pg-cat" id="pgCat">02 현장 관리</div><h2 class="pg-title" id="pgTitle">현장 목록</h2></div>
   <div class="subbar" id="sub-site">
     <div class="tabs" role="tablist" aria-label="현장 관리">
@@ -1342,7 +1353,8 @@ tbody tr:hover{background:var(--bg)}
       <span><i class="dot" style="border:1px solid var(--fg)"></i>마감 추가 투입</span>
     </div>
     <div class="cal" id="cal"></div>
-    <p class="sub">같은 현장의 시공일은 막대 하나로 이어서 보여요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 어느 현장에 일정이 있는지 보여요. 일정 수정은 현장 목록에서 현장을 눌러서 해요.</p>
+    <p class="sub cal-office">같은 현장의 시공일은 막대 하나로 이어서 보여요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 어느 현장에 일정이 있는지 보여요. 일정 수정은 현장 목록에서 현장을 눌러서 해요.</p>
+    <p class="sub cal-crew">회사 전체 현장 일정이에요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 일정이 보여요. 일정은 사무실에서 정해요.</p>
   </section>
 
   <section id="view-as" class="view" hidden>
