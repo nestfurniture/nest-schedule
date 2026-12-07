@@ -1,15 +1,15 @@
--- 네스트퍼니처 업데이트 18: 시공자 계정마다 '일당 직접 입력' · '전체 달력 보기' 켜고 끄기
+-- 네스트퍼니처 업데이트 18: 시공자 계정마다 '일당 직접 입력' · '달력 보기' 켜고 끄기
 -- 사장님이 앱의 설정 → 내 정보 열기 → 직원 계정에서 시공자 계정마다 정해요.
 --   일당 직접 입력: 켠 계정만 시공자 화면에서 자기 일당을 적어요. 끈 계정은 일당 칸이 안 보이고, 서버에서도 막혀요
 --                   (일당은 사장님이 시공자 정산에서 정한 일당 × 시공일로 계산돼요).
---   전체 달력 보기: 켠 계정은 시공자 화면 위에 '달력'이 생겨서, 회사 전체 현장의 실측 · 시공 · AS · 추가 투입과 누가 가는지 봐요.
---                   보기만 하고, 고객 전화 · 돈 · 진행 흐름 · 마감 기록은 안 보여요.
+--   달력 보기: 켠 계정은 시공자 화면 위에 '달력'이 생겨서, 자기 시공일과 자기 AS를 한 달 달력으로 봐요.
+--              다른 사람 일정은 안 보여요(서버도 지금처럼 자기 현장만 줘요).
 -- 처음에는 모든 시공자 계정이 둘 다 꺼진 상태예요. 필요한 계정만 켜 주세요.
 -- 업데이트 13이 먼저 돼 있어야 해요. Supabase → SQL Editor → New query 에 통째로 붙여넣고 Run 하세요. 여러 번 실행해도 괜찮아요.
 
 -- 1) 계정별 켜고 끄기 칸
 alter table public.staff_roles add column if not exists wage_self boolean not null default false;  -- 일당 직접 입력
-alter table public.staff_roles add column if not exists cal_all boolean not null default false;    -- 전체 달력 보기
+alter table public.staff_roles add column if not exists cal_all boolean not null default false;    -- 달력 보기 (자기 일정만)
 
 -- 2) 지금 로그인한 시공자 계정이 켜져 있는지
 create or replace function public.my_wage_self() returns boolean
@@ -45,30 +45,15 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- 5) 전체 달력: 달력에 필요한 칸만 (고객 전화 · 돈 · 진행 흐름 · 마감 기록 · 가전 · 출입번호는 빠짐)
-create or replace function public.crew_cal() returns setof jsonb
-language sql stable security definer set search_path = public as $$
-  select jsonb_build_object(
-    'id', j.id, 'name', j.name, 'item', j.item, 'addr', j.addr, 'created_at', j.created_at,
-    'm', jsonb_build_object('date', j.m->'date', 'time', j.m->'time', 'done', j.m->'done'),
-    'i', jsonb_build_object('start', j.i->'start', 'end', j.i->'end', 'crew', j.i->'crew', 'sat', j.i->'sat', 'sun', j.i->'sun',
-      'days', j.i->'days', 'off', j.i->'off', 'color', j.i->'color'),
-    'f', jsonb_build_object('done', j.f->'done', 'closed', j.f->'closed',
-      'extra', coalesce((select jsonb_agg(jsonb_build_object('date', x->'date', 'people', x->'people', 'note', x->'note'))
-                         from jsonb_array_elements(case when jsonb_typeof(j.f->'extra') = 'array' then j.f->'extra' else '[]'::jsonb end) x), '[]'::jsonb),
-      'as', coalesce((select jsonb_agg(jsonb_build_object('date', a->'date', 'crew', a->'crew', 'done', a->'done', 'note', a->'note'))
-                      from jsonb_array_elements(case when jsonb_typeof(j.f->'as') = 'array' then j.f->'as' else '[]'::jsonb end) a), '[]'::jsonb)))
-  from public.jobs j
-  where public.my_cal_all() and not public.is_admin()
-$$;
+-- 5) (예전 판에 있던 전체 현장 달력 함수는 쓰지 않아요. 달력은 자기 일정만 보여요)
+drop function if exists public.crew_cal();
 
 revoke all on function public.my_wage_self() from public, anon;
 revoke all on function public.my_cal_all() from public, anon;
 revoke all on function public.list_accounts() from public, anon;
 revoke all on function public.set_account_perm(uuid, boolean, boolean) from public, anon;
-revoke all on function public.crew_cal() from public, anon;
 grant execute on function public.my_wage_self(), public.my_cal_all(), public.list_accounts(),
-  public.set_account_perm(uuid, boolean, boolean), public.crew_cal() to authenticated, service_role;
+  public.set_account_perm(uuid, boolean, boolean) to authenticated, service_role;
 
 -- 6) 일당: '일당 직접 입력'이 켜진 시공자 계정만 적고 고치고 지움 (읽기는 지금처럼 자기가 적은 것)
 drop policy if exists "own add" on public.crew_days;

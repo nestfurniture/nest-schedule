@@ -164,7 +164,7 @@ body.crew-on #gnav,body.crew-on .subbar:not(.crew-tabs),body.crew-on #summary,bo
 .ac-perm .ac-chk{display:inline-flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;font-size:14px;font-weight:500;color:var(--fg);margin:0}
 .ac-perm .ac-chk input{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
 body:not(.crew-on) .crew-tabs{display:none!important}
-body.crew-on #view-cal .cal-office{display:none}
+body.crew-on #view-cal .cal-office,body.crew-on #view-cal .lg-office{display:none}
 body:not(.crew-on) #view-cal .cal-crew{display:none}
 .jv-plain{font-weight:600}
 .ac-msg{flex-basis:100%;margin:0}
@@ -1346,15 +1346,15 @@ tbody tr:hover{background:var(--bg)}
       <button class="btn ghost" id="next" aria-label="다음 달">›</button>
     </div>
     <div class="legend">
-      <span><i class="dot" style="background:var(--c-measure)"></i>실측</span>
+      <span class="lg-office"><i class="dot" style="background:var(--c-measure)"></i>실측</span>
       <span><i class="dot k k-orange"></i><i class="dot k k-banana"></i><i class="dot k k-avocado"></i>시공 (현장별 색)</span>
       <span><i class="dot" style="background:var(--c-as)"></i>AS</span>
-      <span><i class="dot" style="border:1px dashed var(--fg)"></i>시공자 미배정</span>
-      <span><i class="dot" style="border:1px solid var(--fg)"></i>마감 추가 투입</span>
+      <span class="lg-office"><i class="dot" style="border:1px dashed var(--fg)"></i>시공자 미배정</span>
+      <span class="lg-office"><i class="dot" style="border:1px solid var(--fg)"></i>마감 추가 투입</span>
     </div>
     <div class="cal" id="cal"></div>
     <p class="sub cal-office">같은 현장의 시공일은 막대 하나로 이어서 보여요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 어느 현장에 일정이 있는지 보여요. 일정 수정은 현장 목록에서 현장을 눌러서 해요.</p>
-    <p class="sub cal-crew">회사 전체 현장 일정이에요. 막대 안에 세로줄이 있으면 그날부터 시공자가 바뀐 거예요. 날짜를 누르면 그날 일정이 보여요. 일정은 사무실에서 정해요.</p>
+    <p class="sub cal-crew">내 시공일과 내 AS만 보여요. 날짜를 누르면 그날 일정과 함께 가는 사람이 보여요. 일정은 사무실에서 정해요.</p>
   </section>
 
   <section id="view-as" class="view" hidden>
