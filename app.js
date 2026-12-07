@@ -239,8 +239,9 @@ $("q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("
 document.addEventListener("click",e=>{if(e.target.id==="qClear"){$("q").value="";boardQ="";renderBoard();}});
 /* 월별 달력: 보기 전용. 날짜를 누르면 그날 일정만 보여줌 (수정은 현장 목록에서) */
 let selDay="",dayFrom=null;
-/* 시공자 계정 중 '전체 달력 보기'(업데이트 18)는 crew_cal()이 준 전체 현장(달력 칸만)으로 그림. 그 밖에는 jobs */
-const calJobs=()=>crewAs&&!isAdmin?(crewCal||[]):jobs;
+/* 시공자 화면 달력(업데이트 18 '달력 보기'): 자기 일정만. 자기 시공일만 남기고(나머지 날은 쉬는 날로), 자기 AS만, 실측·추가 투입은 뺌 */
+const calMine=n=>j=>{const mine=new Set(myDays(j,n));return{...j,m:{...j.m,date:""},i:{...j.i,off:[...(j.i.off||[]),...spanDays(j.i).filter(d=>!mine.has(d))]},f:{...j.f,extra:[],as:(j.f.as||[]).filter(a=>a&&a.crew===n&&a.date)}};};
+const calJobs=()=>crewAs?jobs.map(calMine(crewAs)).filter(j=>workDays(j).length||j.f.as.length):jobs;
 function dayItems(ds){const out=[],cj=calJobs();
   cj.filter(j=>j.m.date===ds).sort(byMT).forEach(j=>out.push({t:"m",j}));
   cj.forEach(j=>{if(workDays(j).includes(ds))out.push({t:"i",j});});
@@ -2179,12 +2180,12 @@ const metaCrew=u=>String((u&&u.user_metadata&&u.user_metadata.crew)||"").trim();
 /* 업데이트 13 (staff_roles): 계정마다 사장님이 '사무실 직원' 또는 '시공자(이름)'를 정함. 시공자 계정은 이 화면에 고정되고
    서버에서도 자기 현장의 시공 정보만 읽음(crew_jobs). 아직 안 정한 새 계정은 아무것도 못 봄. 업데이트 전에는 예전처럼 내 정보에서 고름 */
 let upd13=false,myRole="",myCrewName="",acctList=null,acctErr="",acctOk="",crewPoll=null,upd17=null;
-/* 업데이트 18: 시공자 계정마다 일당 직접 입력(wage_self) · 전체 달력 보기(cal_all). 업데이트 전에는 예전처럼(일당 입력 됨, 달력 없음) */
-let upd18=null,myWage=true,myCal=false,crewCal=null,crewView="mine";
-const missing18=e=>/wage_self|cal_all|crew_cal|set_account_perm|42703|PGRST202/i.test(`${e.code} ${e.message}`);
+/* 업데이트 18: 시공자 계정마다 일당 직접 입력(wage_self) · 달력 보기(cal_all, 자기 일정만 달력으로). 업데이트 전에는 예전처럼(일당 입력 됨, 달력 없음) */
+let upd18=null,myWage=true,myCal=false,crewView="mine";
+const missing18=e=>/wage_self|cal_all|set_account_perm|42703|PGRST202/i.test(`${e.code} ${e.message}`);
 const pvRow=()=>(acctList||[]).find(a=>a.role==="crew"&&a.crew===crewAs);
 const canWage=()=>isAdmin?(!upd18||!!(pvRow()&&pvRow().wage_self)):myWage;
-const canCal=()=>!!crewAs&&(isAdmin?!!(upd18&&pvRow()&&pvRow().cal_all):myCal&&!!crewCal);
+const canCal=()=>!!crewAs&&(isAdmin?!!(upd18&&pvRow()&&pvRow().cal_all):myCal);
 const acctWait=()=>upd13&&!isAdmin&&myRole!=="crew"&&myRole!=="office";
 const crewLocked=()=>upd13&&!isAdmin&&myRole==="crew";
 const missing13=e=>/staff_roles|list_accounts|PGRST20|42P01|42883|schema cache/i.test(`${e.code} ${e.message}`);
@@ -2388,14 +2389,14 @@ function acctHtml(){
   if(!acctList)return`<h3>직원 계정</h3><p class="hint">불러오는 중…</p>`;
   const opts=a=>{const cur=a.role==="crew"?"c:"+a.crew:a.role||"",names=[...new Set([...CREW,...(a.crew?[a.crew]:[])])];
     return`<option value=""${cur?"":" selected"}>정하지 않음 (못 들어옴)</option><option value="office"${cur==="office"?" selected":""}>사무실 직원</option>${names.map(n=>`<option value="c:${esc(n)}"${cur==="c:"+n?" selected":""}>시공자 · ${esc(n)}</option>`).join("")}`;};
-  const perm=a=>upd18?`<div class="ac-perm"${a.role==="crew"?"":" hidden"}><label class="ac-chk"><input type="checkbox" data-acwage${a.wage_self?" checked":""}> 일당 직접 입력</label><label class="ac-chk"><input type="checkbox" data-accal${a.cal_all?" checked":""}> 전체 달력 보기</label></div>`:"";
+  const perm=a=>upd18?`<div class="ac-perm"${a.role==="crew"?"":" hidden"}><label class="ac-chk"><input type="checkbox" data-acwage${a.wage_self?" checked":""}> 일당 직접 입력</label><label class="ac-chk"><input type="checkbox" data-accal${a.cal_all?" checked":""}> 달력 보기</label></div>`:"";
   const nm=a=>upd17?`<input class="ac-name" data-acname value="${esc(a.name||"")}" maxlength="20" autocomplete="off" placeholder="이름 (예: 홍길동)" aria-label="${esc(a.email)} 이름">`:"";
   const row=a=>`<li class="ac-row" data-uid="${esc(a.id)}"${a.admin?` data-admin="1"`:""}><div class="ac-who"><div class="ac-top"><b>${esc(a.name||a.email)}</b>${!a.admin&&!a.role?`<span class="tag late">새 계정</span>`:""}</div>${a.name?`<span class="hint">${esc(a.email)}</span>`:""}<span class="hint">${a.last_in?`마지막 로그인 ${fmt(ymdOf(a.last_in))}`:"아직 로그인 안 함"}</span></div>
     ${a.admin?(upd17?`<div class="ac-set ac-nm">${nm(a)}<span class="tag ok">관리자</span><button class="btn sm" type="button" data-acsave>저장</button></div>`:`<span class="tag ok">관리자</span>`)
       :`<div class="ac-set${upd17?" ac-nm":""}">${nm(a)}<select data-acsel aria-label="${esc(a.email)} 쓰임">${opts(a)}</select><button class="btn sm" type="button" data-acsave>저장</button>${perm(a)}</div>`}
     ${acctOk===a.id?`<p class="cd-ok ac-msg">✓ 저장했어요.</p>`:""}</li>`;
   return`<h3>직원 계정</h3><p class="hint">로그인 계정마다 ${upd17?"이름과 ":""}쓰임을 정해요. ${upd17?"이름은 그 사람 화면 위에 'ㅇㅇㅇ님'으로 보여요. ":""}<b>사무실 직원</b>은 돈을 뺀 사무실 화면, <b>시공자</b>는 그 이름의 내 일정 화면만 열려요(다른 화면으로 못 넘어가요). 정하지 않은 새 계정은 로그인해도 아무것도 못 봐요. 계정은 Supabase → Authentication → Users에서 만들어요.</p>
-    ${upd18===false?`<p class="hint ac-18">시공자마다 <b>일당 직접 입력</b> · <b>전체 달력 보기</b>를 정하려면 Supabase 업데이트 18을 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-18.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 Supabase → SQL Editor에 붙여넣고 Run 한 뒤, 이 창을 닫았다 다시 여세요.</p>`:""}
+    ${upd18===false?`<p class="hint ac-18">시공자마다 <b>일당 직접 입력</b> · <b>달력 보기</b>를 정하려면 Supabase 업데이트 18을 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-18.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 Supabase → SQL Editor에 붙여넣고 Run 한 뒤, 이 창을 닫았다 다시 여세요.</p>`:""}
     ${upd17===false?`<p class="hint ac-17">계정마다 이름을 적으려면 Supabase 업데이트 17을 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-17.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 Supabase → SQL Editor에 붙여넣고 Run 한 뒤, 이 창을 닫았다 다시 여세요.</p>`:""}
     <ul class="ac-list">${acctList.map(row).join("")}</ul>${acctErr?`<p class="err">${esc(acctErr)}</p>`:""}`;}
 document.addEventListener("click",async e=>{
@@ -2413,8 +2414,8 @@ document.addEventListener("click",async e=>{
       const wg=li.querySelector("[data-acwage]"),cl=li.querySelector("[data-accal]");
       if(!bad&&upd18&&role==="crew"&&wg&&cl&&(a.role!=="crew"||wg.checked!==!!a.wage_self||cl.checked!==!!a.cal_all)){
         const r=await sb.rpc("set_account_perm",{p_user:id,p_wage:wg.checked,p_cal:cl.checked});
-        if(r.error&&missing18(r.error)){upd18=false;bad="일당 직접 입력 · 전체 달력은 Supabase 업데이트 18을 먼저 해 주세요.";}
-        else if(r.error||!r.data||!r.data.ok)bad="일당 직접 입력 · 전체 달력을 저장하지 못했어요. 다시 눌러 주세요.";}}
+        if(r.error&&missing18(r.error)){upd18=false;bad="일당 직접 입력 · 달력 보기는 Supabase 업데이트 18을 먼저 해 주세요.";}
+        else if(r.error||!r.data||!r.data.ok)bad="일당 직접 입력 · 달력 보기를 저장하지 못했어요. 다시 눌러 주세요.";}}
     sv.disabled=false;if(bad)acctErr=bad;else acctOk=id;
     await loadAccts();return;}
   if(e.target.closest("[data-acopen]")){openName();setTimeout(()=>{const l=document.querySelector("#nmCrew .ac-list");if(l)l.scrollIntoView({block:"center"});},300);return;}
@@ -2440,7 +2441,7 @@ async function checkAdmin(){
 }
 async function loadAll(){
   if(!isAdmin&&adminChecked&&loaded){const was=`${upd13}|${myRole}|${myCrewName}|${myWage}|${myCal}`;await loadRole();
-    if(`${upd13}|${myRole}|${myCrewName}|${myWage}|${myCal}`!==was){if(!myCal)crewCal=null;setCrewMode();tab(curTab||"home");}}
+    if(`${upd13}|${myRole}|${myCrewName}|${myWage}|${myCal}`!==was){setCrewMode();tab(curTab||"home");}}
   if(acctWait()){jobs=[];files=[];checks={};cdays=[];cdIdx=null;CREW=[];loaded=true;$("status").hidden=true;render();return;}
   if(crewLocked())return loadCrew();
   if(isAdmin)loadAccts();
@@ -2459,8 +2460,7 @@ async function loadAll(){
 /* 시공자 계정 (업데이트 13): 현장은 crew_jobs()로 자기 현장의 시공 칸만, 파일·체크리스트는 서버가 자기 현장 것만 줌.
    돈·명단·시방서·알림·자동 계산은 안 부름. 현장 변경은 실시간으로 안 오니 3분마다, 그리고 앱으로 돌아올 때 다시 불러옴 */
 async function loadCrew(){
-  const [{data:j,error:e1},{data:fl},ck,,cc]=await Promise.all([sb.rpc("crew_jobs"),sb.from("files").select("*").order("created_at"),sb.from("checklists").select("*"),loadCdays(),myCal?sb.rpc("crew_cal"):Promise.resolve(null)]);
-  if(cc&&!cc.error)crewCal=(cc.data||[]).filter(r=>r&&r.id).map(r=>norm(r.id,r));else if(!myCal||(cc&&cc.error))crewCal=null;
+  const [{data:j,error:e1},{data:fl},ck]=await Promise.all([sb.rpc("crew_jobs"),sb.from("files").select("*").order("created_at"),sb.from("checklists").select("*"),loadCdays()]);
   if(e1){$("status").textContent="일정을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.";$("status").hidden=false;return;}
   $("status").hidden=true;
   jobs=(j||[]).filter(r=>r&&r.id).map(r=>norm(r.id,r));CREW=[];files=fl||[];money={};laborCache=null;
@@ -2483,7 +2483,7 @@ async function startApp(session){const id=session.user.id||"";
   if(!channel){channel=sb.channel("nest");["jobs","crew","files","job_money","checklists"].forEach(tb=>channel.on("postgres_changes",{event:"*",schema:"public",table:tb},loadAll));channel.subscribe();}
   if(!crewPoll)crewPoll=setInterval(()=>{if(!document.hidden&&!$("app").hidden&&(crewLocked()||acctWait()))loadAll();},180e3);
 }
-function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;upd17=null;upd18=null;myWage=true;myCal=false;crewCal=null;crewView="mine";myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
+function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;upd17=null;upd18=null;myWage=true;myCal=false;crewView="mine";myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("l-err").hidden=true;$("l-btn").disabled=true;
   const {error}=await sb.auth.signInWithPassword({email:$("l-email").value.trim(),password:$("l-pw").value});
   $("l-btn").disabled=false;
