@@ -652,6 +652,22 @@ th.num{font-family:var(--font);font-size:12px}
 .ms-row.paid .ms-l{color:var(--ok)}
 .ms-fin{font-style:normal;font-size:12px;color:var(--ok);font-weight:600}
 .qc.ms-all{background:var(--ok-bg);border-radius:8px;padding:10px;border-top:0;margin-top:4px}
+/* 수금 완료 한 번에 (2026-12-08): 목록의 [입금 확인]·[수금 완료], 누른 뒤 '✓ · 입금일 · 되돌리기', 눌러서 고치는 입금일 */
+.pday{position:relative;display:inline-flex;flex-direction:row;align-items:center;gap:3px;font-size:13px;font-weight:600;color:var(--fg);border-bottom:1px dashed var(--muted);cursor:pointer;line-height:1.3;padding:0 1px}
+.pday::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:var(--muted);border-bottom:0;margin-left:2px}
+.pday input[type=date]{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
+.ms-dayh{margin:2px 0 0;font-size:12px}
+.pq-btn{white-space:nowrap}
+.pq-btn.pq-all{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.pq-cell .cell{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.pq-ok{color:var(--ok);font-weight:700;font-size:13px}
+.pq-day{display:inline-flex;align-items:center;gap:5px}
+.pq-undo{font-size:13px;font-weight:500;color:var(--muted)}
+tr.pq-row{background:var(--ok-bg)}
+.pq-al{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.pq-al .pq-btn{padding:3px 9px;font-size:12px}
+.pq-al.pq-row{border-radius:6px;padding:3px 8px}
+@media (max-width:560px){.tbl.stack td.pq-cell{flex-basis:100%}}
 .ms-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .ms-warn{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--late-bg);color:var(--late);font-size:13px;font-weight:600}
 .btn.ms-red{background:var(--late-bg);color:var(--late);border:1px solid var(--late);font-weight:700}
@@ -1486,9 +1502,10 @@ tbody tr:hover{background:var(--bg)}
   <section id="view-pay" class="view" hidden>
     <div class="tiles" id="payTiles"></div>
     <div class="empty" id="payEmpty" hidden>아직 금액을 넣은 현장이 없어요. 현장을 눌러 아래쪽 <b>수금 · 매입</b>에 계약금액과 입금 일정을 넣어 보세요.</div>
-    <h3>받을 돈 (입금 예정 · 지연)</h3>
+    <p class="err" id="payQErr" hidden></p>
+    <h3>받을 돈 (입금 예정 · 지연) <span class="hint"><b>입금 확인</b>은 오늘 날짜로 입금 처리</span></h3>
     <div class="tbl stack"><table><thead><tr><th>받을 날</th><th>현장</th><th>구분</th><th class="num">금액</th><th>상태</th></tr></thead><tbody id="payTodo"></tbody></table></div>
-    <h3>현장별 수금 <span class="hint">받을 돈을 다 받으면 정산 종료로 넘어가요</span></h3>
+    <h3>현장별 수금 <span class="hint">다 받았으면 <b>수금 완료</b> 한 번이면 정산 종료로 넘어가요</span></h3>
     <div class="summary pay-cats" id="payCats"></div>
     <div class="tbl stack"><table><thead><tr><th>현장</th><th class="num">받을 돈</th><th class="num">받은 돈</th><th class="num">미수금</th><th>상태</th></tr></thead><tbody id="payJobs"></tbody></table></div>
     <h3>최근 30일 입금</h3>
