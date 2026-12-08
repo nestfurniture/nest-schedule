@@ -664,15 +664,15 @@ function laborOf(j){
     if(isAdmin&&pay08){
       const book=workBook("0000","9999");
       Object.entries(book).forEach(([n,days])=>Object.entries(days).forEach(([d,u])=>{const reg=cdGet(n,d);
-        if(u.i.length){const r=reg?reg.amount:rateOf(n);u.i.forEach(x=>{const o=get(x.id);if(r)o.crew+=r/u.i.length;else o.miss.add(n);});}
-        else{const r=reg?reg.amount:asRateOf(n);u.a.forEach(x=>{const o=get(x.j.id);if(r)o.crew+=r/u.a.length;else o.miss.add(n);});}}));
+        if(u.i.length){const r=reg?cdTot(reg):rateOf(n);u.i.forEach(x=>{const o=get(x.id);if(r)o.crew+=r/u.i.length;else o.miss.add(n);});}
+        else{const r=reg?cdTot(reg):asRateOf(n);u.a.forEach(x=>{const o=get(x.j.id);if(r)o.crew+=r/u.a.length;else o.miss.add(n);});}}));
       /* 일정에 없는 날 시공자가 등록한 일당은 고른 현장에 */
-      cdays.forEach(r=>{if(r.job_id&&!(book[r.crew]&&book[r.crew][r.day])&&jobs.some(j=>j.id===r.job_id))get(r.job_id).crew+=r.amount;});
+      cdays.forEach(r=>{if(r.job_id&&!(book[r.crew]&&book[r.crew][r.day])&&jobs.some(j=>j.id===r.job_id))get(r.job_id).crew+=cdTot(r);});
       if(wage.rates.extra)jobs.forEach(j=>{const n=extraSum(j);if(n)get(j.id).extra=n*wage.rates.extra;});}}
   return laborCache[j.id]||{crew:0,extra:0,miss:new Set()};}
 /* 직접 적은 같은 항목이 없을 때만 자동 인건비를 원가에 넣음 */
 function autoCosts(j,m){if(!j)return[];const L=laborOf(j),has=c=>m.costs.some(x=>x.cat===c),out=[],c=Math.round(L.crew),x=Math.round(L.extra);
-  if(c&&!has("시공 인건비"))out.push({cat:"시공 인건비",amount:c,note:"자동 · 일정 × 일당(시공자가 등록한 날은 그 금액)",auto:true});
+  if(c&&!has("시공 인건비"))out.push({cat:"시공 인건비",amount:c,note:"자동 · 일정 × 일당(시공자가 등록한 날은 그 금액 + 추가 수당)",auto:true});
   if(x&&!has("추가 투입 인건비"))out.push({cat:"추가 투입 인건비",amount:x,note:"자동 · 추가 인원 × 1인 일당",auto:true});
   return out;}
 const jobCosts=j=>{const m=moneyOf(j.id);return m.costs.concat(autoCosts(j,m));};
@@ -701,11 +701,13 @@ function wageMonth(y,m){const key=ymKey(y,m),from=key+"-01",to=key+"-31",book=wo
     /* 시공자가 등록한 날은 그 금액, 나머지 날은 정해 둔 일당. 일정에 없는 날 등록은 따로 표시 */
     const reg=cdm.filter(x=>x.crew===n).map(x=>({...x,off:!days[x.day]})),has=new Set(reg.map(x=>x.day));
     const iS=iD.filter(d=>!has.has(d)).length,aS=aD.filter(d=>!has.has(d)).length,regSum=reg.reduce((a,x)=>a+x.amount,0),offN=reg.filter(x=>x.off).length;
+    /* 시공자가 그날 일당과 함께 적은 추가 수당 (업데이트 16) */
+    const xS=reg.reduce((a,x)=>a+x.xs,0),xN=reg.reduce((a,x)=>a+x.extras.length,0);
     const miss=!!((iS&&!rate)||(aS&&!asRate));
     const byJob=new Map(),add=(j,d,t)=>{if(!byJob.has(j.id))byJob.set(j.id,{j,i:[],a:[]});byJob.get(j.id)[t].push(d);};
     iD.forEach(d=>days[d].i.forEach(j=>add(j,d,"i")));aD.forEach(d=>days[d].a.forEach(x=>add(x.j,d,"a")));
-    return{n,days:iD.length,as:aD.length,iS,aS,reg,regSum,offN,rate,asRate,adj:r.adj,note:r.note,paid:r.paid,snap:r.snap,miss,
-      total:miss?null:iS*rate+aS*asRate+regSum+r.adj,later:ds.filter(d=>d>TODAY).length,shared:iD.filter(d=>days[d].i.length>1).length,byJob:[...byJob.values()]};})
+    return{n,days:iD.length,as:aD.length,iS,aS,reg,regSum,xS,xN,offN,rate,asRate,adj:r.adj,note:r.note,paid:r.paid,snap:r.snap,miss,
+      total:miss?null:iS*rate+aS*asRate+regSum+xS+r.adj,later:ds.filter(d=>d>TODAY).length,shared:iD.filter(d=>days[d].i.length>1).length,byJob:[...byJob.values()]};})
     .filter(p=>p.days||p.as||p.adj||p.paid||p.reg.length).sort((a,b)=>(b.days+b.as+b.offN)-(a.days+a.as+a.offN)||a.n.localeCompare(b.n,"ko"));
   const list=[];jobs.forEach(j=>j.f.extra.forEach(x=>{if(x.date&&x.date>=from&&x.date<=to&&+x.people>0)list.push({j,x});}));
   list.sort((a,b)=>a.x.date.localeCompare(b.x.date));
@@ -720,14 +722,15 @@ function wageMsg(y,m,p){const L=[`[네스트퍼니처 ${y}년 ${m}월 정산] ${
   if(p.days){L.push("",rg?`시공 ${p.days}일`:`시공 ${p.days}일 × ${won(p.rate)} = ${won(p.days*p.rate)}`);p.byJob.filter(b=>b.i.length).forEach(b=>L.push(`- ${b.j.name}: ${b.i.map(md).join(", ")} (${b.i.length}일)`));
     if(p.shared)L.push(`(같은 날 두 현장은 하루로 계산)`);}
   if(p.as){L.push("",rg?`AS ${p.as}일`:`AS ${p.as}일 × ${won(p.asRate)} = ${won(p.as*p.asRate)}`);p.byJob.filter(b=>b.a.length).forEach(b=>L.push(`- ${b.j.name}: ${b.a.map(md).join(", ")}`));}
-  if(rg){L.push("",`등록한 일당 ${rg}일 = ${won(p.regSum)}`);p.reg.forEach(x=>L.push(`- ${md(x.day)} ${won(x.amount)}${x.note?` (${x.note})`:""}${x.off?" · 일정에 없던 날":""}`));
+  if(rg){L.push("",`등록한 일당 ${rg}일 = ${won(p.regSum)}`);p.reg.forEach(x=>L.push(`- ${md(x.day)} ${won(x.amount)}${x.note?` (${x.note})`:""}${x.extras.length?` + ${xTxt(x.extras)}`:""}${x.off?" · 일정에 없던 날":""}`));
+    if(p.xS)L.push(`추가 수당 ${p.xN}건 = ${won(p.xS)}`);
     if(p.iS)L.push(`나머지 시공 ${p.iS}일 × ${won(p.rate)} = ${won(p.iS*p.rate)}`);
     if(p.aS)L.push(`나머지 AS ${p.aS}일 × ${won(p.asRate)} = ${won(p.aS*p.asRate)}`);}
   if(p.adj)L.push("",`조정 ${sWon(p.adj)}${p.note?` (${p.note})`:""}`);
   L.push("",`합계 ${won(p.total)}`);return L.join("\n");}
 const wgBusy=()=>{const a=document.activeElement;return!!(a&&a.tagName==="INPUT"&&a.type!=="checkbox"&&a.closest("#view-wage"));};
 function renderWage(){if(!isAdmin)return;
-  $("wgUpdate").hidden=pay08;$("wgBody").hidden=!pay08;if(!pay08)return;$("wgUpd11").hidden=day11;
+  $("wgUpdate").hidden=pay08;$("wgBody").hidden=!pay08;if(!pay08)return;$("wgUpd11").hidden=day11;$("wgUpd16").hidden=!(day11&&day16===false);
   if(wgBusy()){wgLater=true;return;}wgLater=false;
   const W=wageMonth(wgY,wgM),x=W.extra,xv=x.paid&&x.snap?+x.snap.total||0:x.total,xOn=!!(x.people||x.paid);
   $("wgTitle").textContent=`${wgY}년 ${wgM}월`;
@@ -745,12 +748,13 @@ function renderWage(){if(!isAdmin)return;
       ${p.iS?`<div class="wg-line">시공 ${p.iS}일 × ${rt(p.rate)}</div>`:""}
       ${p.aS?`<div class="wg-line">AS ${p.aS}일 × ${rt(p.asRate)}</div>`:""}
       ${p.reg.length?`<div class="wg-line">시공자가 등록한 일당 ${p.reg.length}일 · ${won(p.regSum)}${p.offN?` <span class="tag soon">일정에 없는 날 ${p.offN}일</span>`:""}</div>`:""}
+      ${p.xS?`<div class="wg-line">시공자가 적은 추가 수당 ${p.xN}건 · ${won(p.xS)}</div>`:""}
       ${p.adj?`<div class="wg-line">조정 ${sWon(p.adj)}${p.note?` · ${esc(p.note)}`:""}</div>`:""}
       ${hints.length?`<div class="hint">${hints.join(" · ")}</div>`:""}
       ${changed?`<div class="hint wg-warn">지급한 뒤 일정이 바뀌었어요. 지금 계산하면 ${won(p.total)}이에요.</div>`:""}
       <details class="wg-more" data-wgd="${esc(p.n)}"${wgOpen.has(p.n)?" open":""}><summary>현장별 날짜 · 조정 · 문자</summary><div class="wg-in">
         ${p.reg.length?`<div class="wg-reg"><b>시공자가 등록한 일당</b><ul class="wg-jobs">${p.reg.map(x=>{const j=x.job_id&&jobs.find(o=>o.id===x.job_id);
-          return`<li><span class="d">${fmtW(x.day)}</span> ${won(x.amount)}${x.note?` · ${esc(x.note)}`:""}${x.off?` <span class="tag soon">일정에 없는 날${j?` · ${esc(j.name)}`:""}</span>`:""}${x.by&&x.by!==p.n?` <span class="hint">${esc(x.by)} 등록</span>`:""}${x.locked?"":` <button class="linkish" type="button" data-cddel="${esc(x.id)}">지우기</button>`}</li>`;}).join("")}</ul></div>`:""}
+          return`<li><span class="d">${fmtW(x.day)}</span> ${won(x.amount)}${x.note?` · ${esc(x.note)}`:""}${x.extras.length?` <span class="wg-x">+ ${esc(xTxt(x.extras))}</span>`:""}${x.off?` <span class="tag soon">일정에 없는 날${j?` · ${esc(j.name)}`:""}</span>`:""}${x.by&&x.by!==p.n?` <span class="hint">${esc(x.by)} 등록</span>`:""}${x.locked?"":` <button class="linkish" type="button" data-cddel="${esc(x.id)}">지우기</button>`}</li>`;}).join("")}</ul></div>`:""}
         <ul class="wg-jobs">${p.byJob.map(b=>`<li>${jobBtn(b.j)} <span class="hint">${[b.i.length&&`시공 ${b.i.map(fmtW).join(", ")}`,b.a.length&&`AS ${b.a.map(fmtW).join(", ")}`].filter(Boolean).join(" · ")}</span></li>`).join("")||`<li class="hint">이달 일정이 없어요.</li>`}</ul>
         <div class="wg-adj"><label>조정 금액(원)<input class="swon" data-wgadj="${esc(p.n)}" value="${sComma(p.adj)}" placeholder="예: -125,000"></label><label>메모<input data-wgnote="${esc(p.n)}" value="${esc(p.note)}" placeholder="예: 반일 1번, 유류비"></label></div>
         <div><button class="btn ghost sm" type="button" data-wgmsg="${esc(p.n)}"${p.total===null?" disabled":""}>정산 문자 복사</button></div></div></details>
@@ -772,7 +776,7 @@ async function saveWage(key,data){$("wgSaved").textContent="저장 중…";
 /* 지급 완료 체크 (시공자 정산 화면 · 통장 내역): 그때 금액을 그대로 남김(snap). n = null 이면 마감 추가 투입. 지급일 day(없으면 오늘) */
 function wagePaySet(y,m,n,on,day){const key=ymKey(y,m),W=wageMonth(y,m),p=n===null?W.extra:W.people.find(x=>x.n===n);
   const rec=normWm(JSON.parse(JSON.stringify(wmOf(key)))),o=n===null?rec.x:(rec.p[n]??={adj:0,note:"",paid:"",snap:null});
-  if(on&&p&&p.total!==null){o.paid=day||TODAY;o.snap={total:p.total,days:p.days,as:p.as,rate:p.rate,asRate:p.asRate,adj:p.adj,people:p.people,...(p.reg&&p.reg.length?{reg:p.regSum,regDays:p.reg.length}:{})};}else{o.paid="";o.snap=null;}
+  if(on&&p&&p.total!==null){o.paid=day||TODAY;o.snap={total:p.total,days:p.days,as:p.as,rate:p.rate,asRate:p.asRate,adj:p.adj,people:p.people,...(p.reg&&p.reg.length?{reg:p.regSum,regDays:p.reg.length}:{}),...(p.xS?{xs:p.xS,xn:p.xN}:{})};}else{o.paid="";o.snap=null;}
   wage.months[key]=rec;const saved=saveWage(key,rec);
   if(n!==null&&p&&p.reg)cdLock(p.reg,on&&p.total!==null);
   return saved;}
@@ -2198,11 +2202,11 @@ function wageSheets(){const R=wage.rates,out=[];
   const ks=new Set(Object.keys(wage.months)),lo=ymKey(now.getFullYear()-3,1),hi=ymKey(now.getFullYear()+1,12);
   jobs.forEach(j=>{workDays(j).forEach(d=>{if(crewOn(j,d).length)ks.add(d.slice(0,7))});j.f.as.forEach(a=>{if(a.crew&&a.date)ks.add(a.date.slice(0,7))});j.f.extra.forEach(x=>{if(x.date)ks.add(x.date.slice(0,7))});});cdays.forEach(r=>ks.add(r.day.slice(0,7)));
   const rows=[];[...ks].filter(k=>/^\d{4}-\d{2}$/.test(k)&&k>=lo&&k<=hi).sort().forEach(k=>{const W=wageMonth(+k.slice(0,4),+k.slice(5)),x=W.extra;
-    W.people.forEach(p=>rows.push([k,p.n,p.days||"",p.as||"",p.rate||"",p.adj||"",p.note,shownPay(p)??"",p.paid]));
-    if(x.people||x.paid)rows.push([k,"마감 추가 투입 (인원)",x.people||"","",x.rate||"","","",(x.paid&&x.snap?+x.snap.total||0:x.total)??"",x.paid]);});
-  if(rows.length)out.push({name:"시공자 정산",cols:[["월",9,"s"],["시공자",16,"s"],["시공일",8,"n"],["AS",6,"n"],["일당",12,"w"],["조정",12,"w"],["메모",24,"s"],["합계",14,"w"],["지급일",12,"d"]],rows});
-  if(cdays.length)out.push({name:"시공자 등록 일당",cols:[["날짜",12,"d"],["시공자",16,"s"],["일당",12,"w"],["메모",24,"s"],["현장(일정에 없는 날)",20,"s"],["등록한 사람",14,"s"],["지급 완료",10,"s"]],
-    rows:cdays.map(r=>[r.day,r.crew,r.amount,r.note,r.job_id?((jobs.find(j=>j.id===r.job_id)||{}).name||""):"",r.by,r.locked?"예":""])});
+    W.people.forEach(p=>rows.push([k,p.n,p.days||"",p.as||"",p.rate||"",p.xS||"",p.adj||"",p.note,shownPay(p)??"",p.paid]));
+    if(x.people||x.paid)rows.push([k,"마감 추가 투입 (인원)",x.people||"","",x.rate||"","","","",(x.paid&&x.snap?+x.snap.total||0:x.total)??"",x.paid]);});
+  if(rows.length)out.push({name:"시공자 정산",cols:[["월",9,"s"],["시공자",16,"s"],["시공일",8,"n"],["AS",6,"n"],["일당",12,"w"],["추가 수당",12,"w"],["조정",12,"w"],["메모",24,"s"],["합계",14,"w"],["지급일",12,"d"]],rows});
+  if(cdays.length)out.push({name:"시공자 등록 일당",cols:[["날짜",12,"d"],["시공자",16,"s"],["일당",12,"w"],["추가 수당",12,"w"],["추가 수당 내역",30,"s"],["메모",24,"s"],["현장(일정에 없는 날)",20,"s"],["등록한 사람",14,"s"],["지급 완료",10,"s"]],
+    rows:cdays.map(r=>[r.day,r.crew,r.amount,r.xs||"",xTxt(r.extras),r.note,r.job_id?((jobs.find(j=>j.id===r.job_id)||{}).name||""):"",r.by,r.locked?"예":""])});
   return out;}
 const XLS_KEY="nest-backup-day";
 function renderBackup(){let last="";try{last=localStorage.getItem(XLS_KEY)||""}catch(e){}
@@ -2449,7 +2453,7 @@ function renderMine(){if((!crewAs&&!acctWait())||$("view-mine").hidden)return;
   if(acctWait()){const w=`<section class="mine-sec acct-wait-box"><h3>아직 쓸 수 없는 계정이에요</h3><p class="hint">사장님이 이 계정을 사무실 직원으로 쓸지, 시공자 계정으로 쓸지 아직 정하지 않았어요. 사장님께 이 계정(<b>${esc(userEmail)}</b>)을 말씀해 주세요. 정해지면 바로 열려요.</p><div><button class="btn ghost sm" type="button" id="acctRe">다시 확인</button></div></section>`;
     if(w!==mineLast){mineLast=w;$("mineBody").innerHTML=w;}return;}
   let h=isAdmin?`<div class="mine-pv"><span><b>${esc(crewAs)}</b> 화면 미리 보기예요. 이 계정의 자료는 그대로예요.</span><button class="btn ghost sm" type="button" id="pvEnd">미리 보기 끝내기</button></div>`:"";
-  h+=`<p class="sub mine-sub">${esc(crewAs)} · 오늘 ${fmtW(TODAY)}. 일정은 사무실에서 정하고, 여기서는 현장 정보를 보고 사진·체크리스트를 올려요.</p>`;
+  h+=`<p class="sub mine-sub">${esc(crewAs)} · 오늘 ${fmtW(TODAY)}. 일정은 사무실에서 정하고, 여기서는 현장 정보를 보고 사진·체크리스트와 내 일당·추가 수당을 올려요.</p>`;
   if(!loaded){$("mineBody").innerHTML=h+`<p class="hint">불러오는 중…</p>`;return;}
   const today=[],next=[],past=[];
   mineItems(crewAs).forEach(x=>{const d=x.t==="i"?null:x.a.date;
@@ -2460,11 +2464,11 @@ function renderMine(){if((!crewAs&&!acctWait())||$("view-mine").hidden)return;
   h+=mineWage()+sec("오늘","today",today,"오늘은 잡힌 일정이 없어요.")+sec("다가오는 일정","next",next,"앞으로 60일 안에 잡힌 일정이 없어요. 사무실에서 현장에 이름을 넣으면 여기에 보여요.")+(past.length?sec("지난 2주","past",past,""):"");
   if(h===mineLast)return;mineLast=h;
   /* 적던 일당·메모는 화면이 새로 그려져도 그대로 (같은 날짜일 때만, 저장·날짜 바꿈 뒤에는 새 값) */
-  const kp={},box=$("mineBody"),foc=document.activeElement&&box.contains(document.activeElement)?document.activeElement.dataset.keep:"";
+  const kp={},box=$("mineBody"),ae=document.activeElement,foc=ae&&box.contains(ae)?(ae.dataset.keep?`[data-keep="${ae.dataset.keep}"]`:ae.dataset.fk?`[data-fk="${ae.dataset.fk}"]`:""):"";
   if(!cdFresh&&box.dataset.cd===cdD())box.querySelectorAll("[data-keep][data-ed]").forEach(el=>{kp[el.dataset.keep]=el.value;});
   cdFresh=false;box.innerHTML=h;box.dataset.cd=cdD();
   box.querySelectorAll("[data-keep]").forEach(el=>{if(kp[el.dataset.keep]!==undefined&&!el.disabled){el.value=kp[el.dataset.keep];el.dataset.ed="1";}});
-  if(foc){const el=box.querySelector(`[data-keep="${foc}"]`);if(el)el.focus({preventScroll:true});}
+  if(foc){const el=box.querySelector(foc);if(el)el.focus({preventScroll:true});}
   $("mineBody").querySelectorAll(".mpick").forEach(i=>i.onchange=minePick);
   const imgs=[...$("mineBody").querySelectorAll("img[data-path]:not([src])")];if(imgs.length)signed(imgs.map(i=>i.dataset.path)).then(us=>imgs.forEach((i,k)=>{if(us[k])i.src=us[k]}));}
 /* 사진 고르는 동안 화면이 새로 그려져도(다른 기기에서 고침) 올라가게, 단추마다 직접 연결 */
@@ -2485,12 +2489,20 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-mcl]
 /* 시공자 일당 등록 (업데이트 11, crew_days). 시공자 화면에서 그날 일당을 직접 적음(오늘까지, 하루 한 줄).
    관리자 시공자 정산·현장 시공비에서는 등록한 날은 그 금액, 나머지 날은 정해 둔 일당. 시공자는 자기가 적은 것만 보고(RLS), 지급 완료된 달은 잠김 */
 let cdays=[],day11=true,cdChan=null,cdIdx=null,cdDay="",cdErr="",cdOk="",cdFresh=false;
-const normCd=r=>({id:r.id,crew:String(r.crew||""),day:String(r.day||"").slice(0,10),amount:+r.amount||0,note:r.note||"",job_id:r.job_id||"",user_id:r.user_id||"",by:r.by_name||"",locked:!!r.locked});
+/* 추가 수당 (업데이트 16, crew_days.extras): 그날 일당 줄에 [{kind,amount,note}] 여러 개. day16 = 칸 있음(true) · 없음(false) · 아직 모름(null) */
+let day16=null,cdX=[],cdXDay=null,cdXFresh=false;
+const X_KINDS=["연장·야간","주말·휴일","추가 작업","식대","교통·유류","주차","숙박","기타"],X_MAX=8;
+const normX=a=>(Array.isArray(a)?a:[]).map(x=>({kind:String(x&&x.kind||"기타").slice(0,20),amount:Math.round(+(x&&x.amount)||0),note:String(x&&x.note||"").slice(0,60)})).filter(x=>x.amount>0);
+const xTxt=xs=>(xs||[]).map(x=>`${x.kind} ${won(x.amount)}${x.note?`(${x.note})`:""}`).join(", ");
+const cdTot=r=>r.amount+(r.xs||0);
+const normCd=r=>{const extras=normX(r.extras);return{id:r.id,crew:String(r.crew||""),day:String(r.day||"").slice(0,10),amount:+r.amount||0,extras,xs:extras.reduce((a,x)=>a+x.amount,0),note:r.note||"",job_id:r.job_id||"",user_id:r.user_id||"",by:r.by_name||"",locked:!!r.locked};};
 const cdGet=(n,d)=>{if(!cdIdx){cdIdx=new Map();cdays.forEach(r=>cdIdx.set(r.crew+"\u0000"+r.day,r));}return cdIdx.get(n+"\u0000"+d)||null;};
 function cdPut(r){cdays=cdays.filter(x=>x.id!==r.id&&!(x.crew===r.crew&&x.day===r.day)).concat([r]).sort((a,b)=>a.day.localeCompare(b.day));cdIdx=null;laborCache=null;}
 async function loadCdays(){const {data,error}=await sb.from("crew_days").select("*").order("day");
   day11=!(error&&/crew_days|42P01|PGRST20/i.test(`${error.code} ${error.message}`));
   if(!error){cdays=(data||[]).map(normCd).sort((a,b)=>a.day.localeCompare(b.day));cdIdx=null;laborCache=null;}
+  if(day11&&!error&&day16!==true){if(data&&data.length)day16="extras" in data[0];
+    else{const pr=await sb.from("crew_days").select("extras").limit(1);day16=!pr.error?true:/42703|PGRST204|extras/i.test(`${pr.error.code} ${pr.error.message}`)?false:null;}}
   if(day11&&!error&&!cdChan)cdChan=sb.channel("nest-cd").on("postgres_changes",{event:"*",schema:"public",table:"crew_days"},()=>loadCdays().then(render)).subscribe();}
 const cdD=()=>cdDay&&cdDay<=TODAY?cdDay:TODAY;
 /* 그날 내 일정(시공·AS) 현장 */
@@ -2501,7 +2513,7 @@ function cdMissed(n){const from=addDays(TODAY.slice(0,8)+"01",-1).slice(0,8)+"01
   const paidM=new Set(cdays.filter(r=>r.crew===n&&r.locked).map(r=>r.day.slice(0,7)));
   return[...by.entries()].filter(([d])=>!cdGet(n,d)&&!paidM.has(d.slice(0,7))).sort((a,b)=>b[0].localeCompare(a[0])).map(([d,js])=>({d,js:[...js]}));}
 function mineMissed(n,pv,def){const miss=cdMissed(n);if(!miss.length)return"";
-  return`<div class="cd-miss"><h4>일당 안 넣은 날 <span class="tag late">${miss.length}일</span></h4>${pv?"":`<p class="hint">일한 날인데 아직 일당을 안 적었어요. 금액을 확인하고 <b>등록</b>을 눌러 주세요. 메모를 남기려면 날짜를 누르세요.</p>`}
+  return`<div class="cd-miss"><h4>일당 안 넣은 날 <span class="tag late">${miss.length}일</span></h4>${pv?"":`<p class="hint">일한 날인데 아직 일당을 안 적었어요. 금액을 확인하고 <b>등록</b>을 눌러 주세요. ${day16?"추가 수당이나 메모":"메모"}를 남기려면 날짜를 누르세요.</p>`}
     <ul class="cd-mlist">${miss.map(x=>`<li><span class="cd-mwhen"><button type="button" class="linkish" data-cdday="${x.d}"><span class="d">${fmtW(x.d)}</span></button> <span class="hint">${x.js.map(j=>esc(j.name)).join(", ")}</span></span>${pv?"":`<span class="cd-mrow"><input class="won" inputmode="numeric" data-cdm="${x.d}" data-keep="cdm:${x.d}" value="${def}" placeholder="일당(원)" aria-label="${fmt(x.d)} 일당"><button class="btn sm" type="button" data-cdq="${x.d}">등록</button></span>`}</li>`).join("")}</ul>
     ${!pv&&miss.length>1?`<button class="btn ghost sm" type="button" id="cd-all">${miss.length}일 모두 등록</button>`:""}</div>`;}
 function mineWage(){const n=crewAs,d=cdD(),pv=isAdmin;
@@ -2509,7 +2521,7 @@ function mineWage(){const n=crewAs,d=cdD(),pv=isAdmin;
   if(!day11)return pv?"":`<section class="mine-sec mine-pay"><h3>일당 등록</h3><p class="hint mine-empty">일당 등록은 사무실에서 앱 업데이트를 마치면 쓸 수 있어요.</p></section>`;
   const mine=cdays.filter(r=>r.crew===n),cur=mine.find(r=>r.day===d),last=[...mine].sort((a,b)=>b.day.localeCompare(a.day))[0],lock=!!(cur&&cur.locked),off=pv||lock;
   const on=myJobsOn(n,d),near=jobs.filter(j=>myDays(j,n).some(x=>x>=addDays(d,-30)&&x<=addDays(d,30))||j.f.as.some(a=>a.crew===n)),pick=(near.length?near:jobs.filter(j=>!ended(j))).sort((a,b)=>a.name.localeCompare(b.name,"ko"));
-  const ym=d.slice(0,7),mon=mine.filter(r=>r.day.slice(0,7)===ym),sum=mon.reduce((a,r)=>a+r.amount,0);
+  const ym=d.slice(0,7),mon=mine.filter(r=>r.day.slice(0,7)===ym),sum=mon.reduce((a,r)=>a+cdTot(r),0),xsum=mon.reduce((a,r)=>a+r.xs,0);
   const amt=cur?comma(cur.amount):last?comma(last.amount):"";
   return`<section class="mine-sec mine-pay"><h3>${d===TODAY?"오늘 일당":`${fmtW(d)} 일당`}${cur?` <span class="tag ${lock?"ok":"soon"}">${lock?"지급 완료":"등록함"}</span>`:""}</h3>
     <div class="cd-form"><label>날짜<input type="date" id="cd-day" max="${TODAY}" value="${d}"${pv?" disabled":""}></label>
@@ -2517,25 +2529,44 @@ function mineWage(){const n=crewAs,d=cdD(),pv=isAdmin;
       <label class="cd-note">메모<input id="cd-note" data-keep="cd-note" maxlength="100" value="${esc(cur?cur.note:"")}" placeholder="예: 반일, 야간, 추가 작업"${off?" disabled":""}></label>
       ${on.length?`<p class="hint cd-job">현장: ${on.map(j=>esc(j.name)).join(", ")}</p>`
         :`<label class="cd-note">현장 <span class="hint">(이날 일정이 없어요)</span><select id="cd-job" data-keep="cd-job"${off?" disabled":""}><option value="">현장 고르기</option>${pick.map(j=>`<option value="${esc(j.id)}"${cur&&cur.job_id===j.id?" selected":""}>${esc(j.name)}</option>`).join("")}</select></label>`}
+      ${mineExtras(cur,d,off,pv)}
       <div class="cd-btns">${pv?`<span class="hint">미리 보기에서는 등록하지 않아요.</span>`:lock?`<span class="hint">지급 완료된 날이라 고칠 수 없어요.</span>`
         :`<button class="btn sm" type="button" id="cd-save">${cur?"고쳐서 저장":"등록"}</button>${cur?`<button class="btn ghost sm" type="button" id="cd-del">지우기</button>`:""}`}</div></div>
     ${cdErr?`<p class="err">${esc(cdErr)}</p>`:""}${cdOk?`<p class="cd-ok">${cdOk}</p>`:""}
     ${mineMissed(n,pv,last?comma(last.amount):"")}
-    ${mon.length?`<details class="cd-mon"><summary>${+ym.slice(5)}월에 등록한 일당 ${mon.length}일 · 합계 ${won(sum)}</summary><ul class="cd-list">${mon.map(r=>`<li><button type="button" class="linkish" data-cdday="${r.day}"><span class="d">${fmtW(r.day)}</span></button> ${won(r.amount)}${r.note?` <span class="hint">${esc(r.note)}</span>`:""}${r.locked?` <span class="tag ok">지급 완료</span>`:""}</li>`).join("")}</ul></details>`
-      :`<p class="hint mine-empty">${pv?"이 시공자가 등록한 일당이 아직 없어요.":"그날 일한 일당을 적어 두면 사무실 정산에 그대로 들어가요. 오늘까지의 날짜만 적을 수 있고, 지급 완료 전까지는 고칠 수 있어요."}</p>`}</section>`;}
+    ${mon.length?`<details class="cd-mon"><summary>${+ym.slice(5)}월에 등록한 일당 ${mon.length}일 · 합계 ${won(sum)}${xsum?` <span class="hint">(추가 수당 ${won(xsum)} 포함)</span>`:""}</summary><ul class="cd-list">${mon.map(r=>`<li><button type="button" class="linkish" data-cdday="${r.day}"><span class="d">${fmtW(r.day)}</span></button> ${won(r.amount)}${r.xs?` <span class="cd-xs">+ 추가 ${won(r.xs)}</span>`:""}${r.note||r.extras.length?` <span class="hint">${esc([r.extras.map(x=>x.kind).join("·"),r.note].filter(Boolean).join(" · "))}</span>`:""}${r.locked?` <span class="tag ok">지급 완료</span>`:""}</li>`).join("")}</ul></details>`
+      :`<p class="hint mine-empty">${pv?"이 시공자가 등록한 일당이 아직 없어요.":`그날 일한 일당${day16?"과 추가 수당":""}을 적어 두면 사무실 정산에 그대로 들어가요. 오늘까지의 날짜만 적을 수 있고, 지급 완료 전까지는 고칠 수 있어요.`}</p>`}</section>`;}
+/* 추가 수당 칸: 고치는 동안은 cdX(적던 값)로 그리고, 날짜를 바꾸거나 저장하면 등록된 값으로 다시 채움. 잠긴 날·미리 보기는 읽기만 */
+function mineExtras(cur,d,off,pv){
+  if(day16===false)return`<p class="hint cd-x-wait">${pv?"추가 수당 칸은 업데이트 16 SQL을 실행하면 생겨요.":"추가 수당 칸은 사무실에서 앱 업데이트를 마치면 생겨요. 그 전에는 메모에 적어 주세요."}</p>`;
+  if(!day16)return"";
+  const xs=cur?cur.extras:[];
+  if(off)return xs.length?`<div class="cd-x"><h4>추가 수당 <span class="hint">${won(cur.xs)}</span></h4><ul class="cd-xlist">${xs.map(x=>`<li>${esc(x.kind)} <b>${won(x.amount)}</b>${x.note?` <span class="hint">${esc(x.note)}</span>`:""}</li>`).join("")}</ul></div>`:"";
+  if(cdXFresh||cdXDay!==d){cdX=xs.map(x=>({kind:x.kind,amount:comma(x.amount),note:x.note}));cdXDay=d;cdXFresh=false;}
+  const opts=k=>[...new Set([...X_KINDS,k])].map(o=>`<option${o===k?" selected":""}>${esc(o)}</option>`).join("");
+  return`<div class="cd-x"><h4>추가 수당 <span class="hint">있는 날만 · 일당과 따로 더해져요</span></h4>
+    ${cdX.map((x,i)=>`<div class="cd-xrow"><select class="cd-xk" data-cdx="${i}" data-f="kind" data-fk="cdx:${i}:k" aria-label="추가 수당 ${i+1} 항목">${opts(x.kind)}</select><input class="won cd-xa" inputmode="numeric" data-cdx="${i}" data-f="amount" data-fk="cdx:${i}:a" value="${esc(x.amount)}" placeholder="금액(원)" aria-label="추가 수당 ${i+1} 금액"><input class="cd-xn" data-cdx="${i}" data-f="note" data-fk="cdx:${i}:n" maxlength="60" value="${esc(x.note)}" placeholder="메모 (선택)" aria-label="추가 수당 ${i+1} 메모"><button class="btn ghost sm cd-xdel" type="button" data-cdxdel="${i}" aria-label="추가 수당 ${i+1} 빼기">빼기</button></div>`).join("")}
+    ${cdX.length<X_MAX?`<button class="btn ghost sm" type="button" id="cd-xadd">+ 추가 수당 넣기</button>`:""}</div>`;}
+/* 저장할 추가 수당: 금액도 메모도 없는 줄은 뺌. 틀리면 {err} */
+function cdXRead(){const out=[];
+  for(const x of cdX){const a=toNum(x.amount),note=String(x.note||"").trim().slice(0,60);if(!a&&!note)continue;
+    if(!a||a>5000000)return{err:`추가 수당(${x.kind}) 금액을 원 단위로 적어 주세요. (예: 50,000)`};
+    out.push({kind:String(x.kind||"기타").slice(0,20),amount:a,...(note?{note}:{})});}
+  return{list:out};}
 async function cdSave(btn){const n=crewAs,d=$("cd-day").value,amt=toNum($("cd-amt").value),note=$("cd-note").value.trim().slice(0,100),js=$("cd-job");
   cdOk="";cdErr="";
   if(!isDate(d)||d>TODAY)cdErr="날짜를 확인해 주세요. 오늘까지만 등록할 수 있어요.";
   else if(!amt||amt>5000000)cdErr="일당을 원 단위로 적어 주세요. (예: 250,000)";
+  const xr=day16&&!cdErr?cdXRead():{list:null};if(xr.err)cdErr=xr.err;
   if(cdErr){mineLast="";renderMine();return;}
-  const cur=cdays.find(r=>r.crew===n&&r.day===d),row={crew:n,day:d,amount:amt,note,job_id:js&&js.value||null,by_name:(userName||n).slice(0,40),updated_at:new Date().toISOString()};
+  const cur=cdays.find(r=>r.crew===n&&r.day===d),row={crew:n,day:d,amount:amt,note,job_id:js&&js.value||null,by_name:(userName||n).slice(0,40),updated_at:new Date().toISOString(),...(xr.list?{extras:xr.list}:{})};
   btn.disabled=true;
   const res=cur?await sb.from("crew_days").update(row).eq("id",cur.id).select():await sb.from("crew_days").insert(row).select();
   btn.disabled=false;
   if(res.error||!res.data||!res.data[0]){const t=res.error?`${res.error.code} ${res.error.message}`:"";
-    cdErr=/23505|duplicate/i.test(t)?"이 날짜는 다른 계정으로 이미 등록돼 있어요. 사무실에 말씀해 주세요.":!res.error||/42501|row-level|policy/i.test(t)?"지급 완료된 날이라 고칠 수 없어요.":"저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+    cdErr=/23505|duplicate/i.test(t)?"이 날짜는 다른 계정으로 이미 등록돼 있어요. 사무실에 말씀해 주세요.":/23514|extras/i.test(t)?"추가 수당 금액과 메모를 확인해 주세요. (한 날 8개까지, 메모 60자까지)":!res.error||/42501|row-level|policy/i.test(t)?"지급 완료된 날이라 고칠 수 없어요.":"저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
     if(!res.error)loadCdays().then(render);mineLast="";renderMine();return;}
-  cdPut(normCd(res.data[0]));cdDay=d;cdFresh=true;cdOk=`✓ ${fmtW(d)} 일당 ${won(amt)}을 ${cur?"고쳤어요":"등록했어요"}.`;mineLast="";render();}
+  const saved=normCd(res.data[0]);cdPut(saved);cdDay=d;cdFresh=cdXFresh=true;cdOk=`✓ ${fmtW(d)} 일당 ${won(amt)}${saved.xs?` + 추가 수당 ${won(saved.xs)}`:""}을 ${cur?"고쳤어요":"등록했어요"}.`;mineLast="";render();}
 /* 일당 안 넣은 날: 줄마다 등록, 또는 모두 등록 (적던 다른 줄 금액은 그대로 둠) */
 async function cdQuick(days,btn){const n=crewAs;if(!n||isAdmin)return;cdOk="";cdErr="";
   const items=days.map(d=>({d,amt:toNum((document.querySelector(`[data-cdm="${d}"]`)||{}).value||"")})),bad=items.filter(x=>!x.amt||x.amt>5000000);
@@ -2556,8 +2587,8 @@ document.addEventListener("click",async e=>{
     if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="정말 지우기";setTimeout(()=>{if(del.isConnected){del.dataset.armed="";del.textContent="지우기";}},4000);return;}
     del.disabled=true;const {data,error}=await sb.from("crew_days").delete().eq("id",cur.id).select();
     if(error||!data||!data.length){cdErr=error?"지우지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.":"지급 완료된 날이라 지울 수 없어요.";cdOk="";mineLast="";renderMine();return;}
-    cdays=cdays.filter(r=>r.id!==cur.id);cdIdx=null;laborCache=null;cdFresh=true;cdErr="";cdOk=`${fmtW(cur.day)} 일당을 지웠어요.`;mineLast="";render();return;}
-  const dd=e.target.closest("[data-cdday]");if(dd){cdDay=dd.dataset.cdday;cdErr="";cdOk="";cdFresh=true;mineLast="";renderMine();
+    cdays=cdays.filter(r=>r.id!==cur.id);cdIdx=null;laborCache=null;cdFresh=cdXFresh=true;cdErr="";cdOk=`${fmtW(cur.day)} 일당을 지웠어요.`;mineLast="";render();return;}
+  const dd=e.target.closest("[data-cdday]");if(dd){cdDay=dd.dataset.cdday;cdErr="";cdOk="";cdFresh=cdXFresh=true;mineLast="";renderMine();
     const f=$("cd-amt");if(f)f.closest(".mine-pay").scrollIntoView({block:"start",behavior:"smooth"});return;}
   const ad=e.target.closest("[data-cddel]");if(ad){
     if(ad.dataset.armed!=="1"){ad.dataset.armed="1";ad.textContent="정말 지우기";setTimeout(()=>{if(ad.isConnected){ad.dataset.armed="";ad.textContent="지우기";}},4000);return;}
@@ -2566,7 +2597,14 @@ document.addEventListener("click",async e=>{
     cdays=cdays.filter(r=>r.id!==id);cdIdx=null;laborCache=null;render();}});
 document.addEventListener("change",e=>{if(e.target.id!=="cd-day")return;const v=e.target.value;
   if(isDate(v)&&v<=TODAY){cdDay=v;cdErr="";cdOk="";}else{cdErr="오늘까지의 날짜만 고를 수 있어요.";cdOk="";}
-  cdFresh=true;mineLast="";renderMine();});
+  cdFresh=cdXFresh=true;mineLast="";renderMine();});
+/* 추가 수당 줄: 넣기 · 빼기 · 적는 값은 cdX에 바로 (화면이 새로 그려져도 그대로) */
+document.addEventListener("click",e=>{
+  if(e.target.id==="cd-xadd"){if(cdX.length>=X_MAX)return;const used=new Set(cdX.map(x=>x.kind));cdX.push({kind:X_KINDS.find(k=>!used.has(k))||"기타",amount:"",note:""});
+    cdErr="";mineLast="";renderMine();const f=document.querySelector(`#mineBody [data-fk="cdx:${cdX.length-1}:a"]`);if(f)f.focus();return;}
+  const xd=e.target.closest("[data-cdxdel]");if(xd){cdX.splice(+xd.dataset.cdxdel,1);mineLast="";renderMine();}});
+["input","change"].forEach(t=>document.addEventListener(t,e=>{const el=e.target;if(!el.dataset||el.dataset.cdx===undefined||!el.closest("#mineBody"))return;
+  const x=cdX[+el.dataset.cdx];if(x)x[el.dataset.f]=el.value;}));
 /* 관리자: 지급 완료를 체크하면 그 사람·그 달 등록 일당을 잠그고, 풀면 다시 열어 줌 */
 function cdLock(list,on){const ids=list.filter(r=>r.locked!==on).map(r=>r.id);if(!day11||!ids.length)return;
   sb.from("crew_days").update({locked:on}).in("id",ids).then(({error})=>{if(!error){cdays=cdays.map(r=>ids.includes(r.id)?{...r,locked:on}:r);cdIdx=null;render();}});}
@@ -2680,7 +2718,7 @@ async function startApp(session){const id=session.user.id||"";
   if(!channel){channel=sb.channel("nest");["jobs","crew","files","job_money","checklists"].forEach(tb=>channel.on("postgres_changes",{event:"*",schema:"public",table:tb},loadAll));channel.subscribe();}
   if(!crewPoll)crewPoll=setInterval(()=>{if(!document.hidden&&!$("app").hidden&&(crewLocked()||acctWait()))loadAll();},180e3);
 }
-function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;upd17=null;upd18=null;myWage=true;myCal=false;crewView="mine";myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
+function showLogin(){startedFor="";userName="";userCrew="";crewAs="";upd13=false;upd17=null;upd18=null;myWage=true;myCal=false;crewView="mine";myRole="";myCrewName="";acctList=null;acctErr="";acctOk="";clearInterval(crewPoll);crewPoll=null;document.body.classList.remove("acct-wait");adminChecked=false;mineLast="";cdays=[];day11=true;day16=null;cdX=[];cdXDay=null;cdXFresh=false;cdIdx=null;cdDay="";cdErr="";cdOk="";if(cdChan){sb.removeChannel(cdChan);cdChan=null;}document.body.classList.remove("crew-on");$("view-mine").hidden=true;try{sessionStorage.removeItem("nest-pv")}catch(e){}$("nameSheet").hidden=true;document.body.style.overflow="";try{sessionStorage.removeItem("nest-cur")}catch(e){}$("app").hidden=true;$("pushSheet").hidden=true;$("login").hidden=false;isAdmin=false;$("gnav").hidden=true;document.body.classList.remove("gnav-on");money={};wage={rates:normRates(),months:{}};pay08=true;laborCache=null;if(wageChan){sb.removeChannel(wageChan);wageChan=null;}expenses=[];pay09=true;if(expChan){sb.removeChannel(expChan);expChan=null;}ests=[];est10=true;coFilled=false;bankReset();asReset();if(estChan){sb.removeChannel(estChan);estChan=null;}if(!$("estSheet").hidden)closeEst(true);if(channel){sb.removeChannel(channel);channel=null;}if(specChan){sb.removeChannel(specChan);specChan=null;}clearTimeout(specPoll);specLib={};specAuto=null;specAt=0;specAutoRan=false;mediaRan=false;}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("l-err").hidden=true;$("l-btn").disabled=true;
   const {error}=await sb.auth.signInWithPassword({email:$("l-email").value.trim(),password:$("l-pw").value});
   $("l-btn").disabled=false;

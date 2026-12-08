@@ -75,3 +75,5 @@ jobs:
             -H "Content-Type: application/json" -d '{"key":"probeprobeprobeprobeprobeprobeprobe1234"}' | grep -E "^HTTP|error" | head -5
           echo; echo "== 26. 시공자 일당·달력 켜기(set_account_perm, 업데이트 18) — 42501(permission denied) 이면 있고 잘 막힘, PGRST202 면 update-18.sql 실행 필요"
           curl -s -i -m 30 -X POST "$URL/rest/v1/rpc/set_account_perm" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"p_user":"00000000-0000-0000-0000-000000000000","p_wage":false,"p_cal":false}' | grep -E "^HTTP|PGRST|42501|admin" | head -5
+          echo; echo "== 27. 시공자 추가 수당 칸(crew_days.extras, 업데이트 16) — [] 이면 준비됨 (로그인한 계정만 읽을 수 있어서 내용은 안 보임), 42703 이면 update-16.sql 실행 필요"
+          curl -s -i -m 30 "$URL/rest/v1/crew_days?select=extras&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" | grep -E "^HTTP|PGRST|42703|\[" | head -5

@@ -139,6 +139,18 @@ body.crew-on #gnav,body.crew-on .subbar:not(.crew-tabs),body.crew-on #summary,bo
 .cd-mwhen{min-width:0;flex:1 1 140px}
 .cd-mrow{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 .cd-mrow input{width:120px;min-width:0;font-size:16px}
+.cd-form .cd-x,.cd-form .cd-x-wait{grid-column:1/-1}
+.cd-x{display:flex;flex-direction:column;gap:8px;padding:10px 0 2px;border-top:1px solid var(--line)}
+.cd-x h4{margin:0;font-size:14px;font-weight:600}
+.cd-x h4 .hint{font-weight:400;margin-left:4px}
+.cd-x>.btn{align-self:flex-start}
+.cd-xrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"k a d" "n n n";gap:6px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.cd-xrow .cd-xk{grid-area:k}.cd-xrow .cd-xa{grid-area:a}.cd-xrow .cd-xn{grid-area:n}.cd-xrow .cd-xdel{grid-area:d}
+.cd-form input,.cd-form select{font-size:16px}
+@media (min-width:701px){.cd-xrow{grid-template-columns:9.5em 9em minmax(0,1fr) auto;grid-template-areas:"k a n d"}}
+.cd-xlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.cd-x-wait{margin:0}
+.cd-xs,.wg-x{color:var(--muted)}
 #cd-all{align-self:flex-start}
 .wg-reg{margin-bottom:8px}
 .wg-reg b{font-size:13px}
@@ -1619,6 +1631,7 @@ tbody tr:hover{background:var(--bg)}
   <section id="view-wage" class="view" hidden>
     <div class="update" id="wgUpdate" hidden>시공자 정산을 쓰려면 Supabase 업데이트 10이 필요해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-10.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 SQL Editor에서 Run 해 주세요.</div>
     <div class="view" id="wgBody">
+      <div class="update" id="wgUpd16" hidden>시공자가 시공자 화면에서 일당과 함께 추가 수당(연장·야간, 식대, 주차 등)도 적게 하려면 Supabase 업데이트 16이 필요해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-16.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 SQL Editor에서 Run 해 주세요.</div>
       <div class="update" id="wgUpd11" hidden>시공자가 시공자 화면에서 그날 일당을 직접 등록하게 하려면 Supabase 업데이트 11이 필요해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-11.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 SQL Editor에서 Run 해 주세요. 지금은 정해 둔 일당으로만 계산해요.</div>
       <div class="calhead">
         <button class="btn ghost" id="wgPrev" aria-label="이전 달">‹</button>
