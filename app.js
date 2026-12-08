@@ -410,7 +410,9 @@ function qcItems(j){const out=[];
   const st=flowStage(j),fl=j.i.fl;
   if(st==="dwg")out.push({k:"dw",l:"도면 확정",h:fl.dw.due?`${fmt(fl.dw.due)}까지 · 고객이 최종 도면을 확인하면`:"고객이 최종 도면을 확인하면 체크",late:fl.dw.due&&fl.dw.due<TODAY});
   if(st==="prd")out.push({k:"pr",l:"생산 완료",h:fl.pr.due?`납기 ${fmt(fl.pr.due)}`:"납기 미정",late:fl.pr.due&&fl.pr.due<TODAY});
-  if(isAdmin)moneyOf(j.id).pays.forEach((p,n)=>{if(!p.paid&&p.amount>0)out.push({k:`p${n}`,l:`${esc(p.label)} 입금 확인`,h:`${won(p.amount)}${p.due?` · ${fmt(p.due)}까지`:""}`,late:p.due&&p.due<TODAY});});
+  if(isAdmin){const m=moneyOf(j.id),open=m.pays.filter(p=>!p.paid&&p.amount>0),all=unpaidOf(m)&&payAllVal(m,TODAY);
+    m.pays.forEach((p,n)=>{if(!p.paid&&p.amount>0)out.push({k:`p${n}`,l:`${esc(p.label)} 입금 확인`,h:`${won(p.amount)}${p.due?` · ${fmt(p.due)}까지`:""}`,late:p.due&&p.due<TODAY});});
+    if(all&&(open.length>=2||all.add))out.push({k:"pall",l:"<b>수금 완료</b>",h:`남은 돈 ${won(all.amt)} 다 받음 · 입금일은 오늘로 적혀요`});}
   if(!j.f.done&&j.i.start&&j.i.start<=TODAY){const lw=lastWork(j);out.push({k:"f",l:"시공 마감 완료",h:`${lw&&lw<TODAY?`시공 끝 ${fmt(lw)}`:"시공 중"} · 체크하면 종료 현장으로`});}
   j.f.as.forEach((a,n)=>{if(!a.done)out.push({k:`a${n}`,l:a.cid?"AS 방문 다녀옴":"AS 완료",h:`${a.date?fmtW(a.date):"날짜 미정"}${a.note?` · ${esc(a.note)}`:""}`,late:a.date&&a.date<TODAY});});
   return out;}
@@ -418,13 +420,26 @@ function qcHtml(j){if(qc.jid!==j.id)qc={jid:j.id,done:[],err:""};
   const items=qcItems(j);if(!items.length&&!qc.done.length)return"";
   return`<div class="dsec jv-qc"><h3>바로 체크<span class="hint">체크하면 바로 저장돼요</span></h3>${items.map(x=>`<label class="qc"><input type="checkbox" data-qc="${x.k}"><span>${x.l}</span><span class="hint">${x.h}</span>${x.late?`<span class="tag late">지남</span>`:""}</label>`).join("")}
     ${qc.done.map((x,i)=>`<div class="qc-done"><span>✓ ${x.l} 체크했어요</span><button type="button" class="linkish" data-qu="${i}">되돌리기</button></div>`).join("")}${qc.err?`<p class="err">${qc.err}</p>`:""}</div>`;}
+/* 수금 완료 한 번에 (2026-12-08): 입금일을 따로 안 넣어도 되게. 남은 입금 일정을 모두 받은 걸로(입금일 = day, 보통 오늘),
+   입금 일정 합계가 받을 돈보다 적으면(일정을 안 넣은 현장 포함) 모자란 만큼 '잔금' 한 줄을 받은 걸로 더함.
+   입금일은 정산 보기의 날짜를 눌러 바로 고칠 수 있음 */
+const payGap=m=>Math.max(0,billTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0));
+function payAllVal(m,day){const idx=m.pays.map((p,i)=>p.paid?-1:i).filter(i=>i>=0),add=payGap(m);
+  if(!idx.length&&!add)return null;
+  const pays=m.pays.map((p,i)=>idx.includes(i)?{...p,paid:true,paidOn:day}:p);
+  if(add)pays.push({label:"잔금",amount:add,due:"",paid:true,paidOn:day});
+  return{idx,add,amt:idx.reduce((a,i)=>a+m.pays[i].amount,0)+add,val:{...m,pays}};}
+/* 되돌리기: 체크한 일정은 다시 안 받은 걸로, 더한 '잔금' 줄은 지움 */
+function payUndoVal(m,x){let pays=m.pays.map((p,i)=>(x.idx||[]).includes(i)&&p.paid?{...p,paid:false,paidOn:""}:p);
+  if(x.add){const n=pays.map((p,i)=>p.paid&&p.label==="잔금"&&p.amount===x.add&&!p.due?i:-1).filter(i=>i>=0).pop();if(n!==undefined)pays=pays.filter((p,i)=>i!==n);}
+  return{...m,pays};}
 /* 바뀌는 칸(실측 m · 마감/AS f · 수금 job_money)만 저장 */
 function qcChange(j,k,on,prev){
   if(k==="m")return{col:"m",val:{...j.m,done:on,date:on?(j.m.date||TODAY):(prev&&"date" in prev?prev.date:j.m.date)}};
   if(k==="f")return{col:"f",val:{...j.f,done:on}};
   if(k==="dw"||k==="pr"){const fl=j.i.fl;return{col:"i",val:{...j.i,fl:{...fl,[k]:{...fl[k],ok:on?TODAY:""}}}};}
-  if(k==="pall"){const m=moneyOf(j.id),idx=on?m.pays.map((p,i)=>p.paid?-1:i).filter(i=>i>=0):((prev&&prev.idx)||[]);if(!idx.length)return null;
-    return{col:"money",idx,val:{...m,pays:m.pays.map((p,i)=>idx.includes(i)?{...p,paid:on,paidOn:on?TODAY:""}:p)}};}
+  if(k==="pall"){const m=moneyOf(j.id);if(on){const r=payAllVal(m,TODAY);return r&&{col:"money",idx:r.idx,add:r.add,val:r.val};}
+    if(!prev||!(prev.idx||[]).length&&!prev.add)return null;return{col:"money",val:payUndoVal(m,prev)};}
   if(k==="c"){const m=moneyOf(j.id),x=prev&&prev.cost,n=x?m.costs.map((y,i)=>y.cat===x.cat&&y.amount===x.amount&&y.note===x.note?i:-1).filter(i=>i>=0).pop():undefined;
     if(on||n===undefined)return null;return{col:"money",val:{...m,costs:m.costs.filter((y,i)=>i!==n)}};}
   const n=+k.slice(1);
@@ -438,7 +453,7 @@ function qcRun(jid,fn){qcQ=qcQ.then(async()=>{const j=jobs.find(x=>x.id===jid);i
 $("jvBody").addEventListener("change",e=>{const box=e.target.closest("input[data-qc]");if(!box||!box.checked)return;const k=box.dataset.qc;
   box.disabled=true;const label=box.nextElementSibling.innerHTML;
   qcRun(viewing,async j=>{const prev={date:j.m.date},c=qcChange(j,k,true);
-    if(c&&await qcWrite(j,c)){if(qc.jid===j.id){qc.done.push({k,l:k==="pall"?"수금 완료 체크":label,prev:{...prev,idx:c.idx}});qc.err="";}render();}
+    if(c&&await qcWrite(j,c)){if(qc.jid===j.id){qc.done.push({k,l:k==="pall"?"수금 완료":label,prev:{...prev,idx:c.idx,add:c.add}});qc.err="";}render();}
     else{if(qc.jid===j.id)qc.err="저장하지 못했어요. 인터넷 연결을 확인하고 다시 체크해 주세요.";render();}});});
 $("jvBody").addEventListener("click",e=>{const u=e.target.closest("[data-qu]");if(!u)return;const x=qc.done[+u.dataset.qu];if(!x)return;u.disabled=true;
   qcRun(viewing,async j=>{const c=qcChange(j,x.k,false,x.prev);
@@ -455,12 +470,14 @@ function renderMoneyView(j){const m=moneyOf(j.id),b=billTotal(m),u=unpaidOf(m),n
   h+=`<div class="dsec ms-sec"><h3>수금 ${b?(u?`<span class="tag ${overdue(m).length?"late":"soon"}">미수 ${won(u)}</span>`:`<span class="tag ok">수금 완료</span>`):""}</h3>`;
   if(!b)h+=`<p class="ms-note">계약금액이 아직 없어요. <b>수정</b>에서 넣거나, 견적서를 계약으로 확정하면 들어가요.</p>`;
   else{h+=`<dl class="kv">${kv("계약금액",`${won(net)}${m.contract.vat?` <span class="hint">+ 부가세 ${won(b-net)}</span>`:""}`)}${kv("받은 돈",won(received(m)))}</dl><div class="ms-list">`;
-    h+=m.pays.map((p,n)=>p.paid?`<div class="ms-row paid"><span class="ms-l">✓ ${esc(p.label)}</span><span class="hint">입금 ${p.paidOn?fmt(p.paidOn):"됨"}</span><b class="num">${won(p.amount)}</b></div>`
+    h+=m.pays.map((p,n)=>p.paid?`<div class="ms-row paid"><span class="ms-l">✓ ${esc(p.label)}</span><span class="hint">입금</span>${pdayHtml(j.id,n,p.paidOn)}<b class="num">${won(p.amount)}</b></div>`
       :`<label class="qc"><input type="checkbox" data-qc="p${n}"><span class="ms-l">${esc(p.label)} 입금 확인</span>${open.length===1&&gap<=0?`<em class="ms-fin">→ 수금 완료</em>`:""}<span class="hint">${p.due?`${fmt(p.due)}까지`:"받을 날 없음"}</span>${p.due&&p.due<TODAY?`<span class="tag late">지남</span>`:""}<b class="num">${won(p.amount)}</b></label>`).join("");
-    if(open.length>=2)h+=`<label class="qc ms-all"><input type="checkbox" data-qc="pall"><span class="ms-l"><b>수금 완료</b></span><span class="hint">남은 ${open.length}건 모두 입금 확인</span><b class="num">${won(open.reduce((a,x)=>a+x.p.amount,0))}</b></label>`;
+    // 수금 완료: 남은 일정이 2건 이상이거나, 일정이 모자라거나 없을 때(모자란 돈은 '잔금'으로 같이 적힘)
+    const all=u?payAllVal(m,TODAY):null;
+    if(all&&(open.length>=2||all.add))h+=`<label class="qc ms-all"><input type="checkbox" data-qc="pall"><span class="ms-l"><b>수금 완료</b></span><span class="hint">${open.length?`남은 ${open.length}건${all.add?` + 일정 없는 ${won(all.add)}`:""}`:"남은 돈"} 다 받음 · 입금일 오늘</span><b class="num">${won(all.amt)}</b></label>`;
     h+=`</div>${done("p")}`;
-    if(!m.pays.length)h+=`<p class="ms-note">입금 일정이 없어요. <b>수정</b>에서 계약금·잔금 등을 넣어 주세요.</p>`;
-    else if(gap>0)h+=`<p class="ms-note">입금 일정 합계가 받을 돈보다 ${won(gap)} 적어요. 다 받아도 수금 완료가 안 되니 <b>수정</b>에서 맞춰 주세요.</p>`;
+    if(m.pays.length&&gap>0)h+=`<p class="ms-note">입금 일정 합계가 받을 돈보다 ${won(gap)} 적어요. <b>수금 완료</b>를 누르면 모자란 돈은 잔금으로 같이 적혀요.</p>`;
+    if(received(m))h+=`<p class="hint ms-dayh">입금 날짜를 누르면 바로 고칠 수 있어요.</p>`;
 }
   if(qc.err)h+=`<p class="err">${qc.err}</p>`;
   h+=`</div>`;
@@ -530,6 +547,28 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("jobSheet").hidd
 
 
 /* 수금 (관리자) */
+/* 입금일 바로 고치기: 날짜를 누르면 달력이 뜨고, 고르면 바로 저장. ns = 같이 바꿀 입금 줄 번호(쉼표) */
+const pdayHtml=(jid,ns,d)=>`<label class="pday" title="입금일 바꾸기">${d?fmt(d):"날짜 없음"}<input type="date" data-pday="${ns}" data-jid="${esc(jid)}" value="${esc(d||"")}" aria-label="입금일 바꾸기"></label>`;
+document.addEventListener("click",e=>{const i=e.target.closest("input[data-pday]");if(i&&matchMedia("(pointer:fine)").matches)try{i.showPicker()}catch(er){}});
+document.addEventListener("change",e=>{const inp=e.target;if(!inp.matches||!inp.matches("input[data-pday]"))return;
+  const d=inp.value,jid=inp.dataset.jid,ns=inp.dataset.pday.split(",").map(Number);if(!isDate(d)){render();return;}inp.disabled=true;
+  qcRun(jid,async j=>{const m=moneyOf(j.id),ok=await qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>ns.includes(i)&&p.paid?{...p,paidOn:d}:p)}});
+    pqErr=ok?"":"입금일을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요.";if(!ok&&qc.jid===j.id)qc.err=pqErr;render();});});
+/* 고객 수금 · 오늘 할 일에서 바로: [입금 확인] 그 입금 한 건, [수금 완료] 남은 돈 전부(payAllVal). 입금일 = 오늘.
+   누른 줄은 이 화면을 떠날 때까지 그 자리에 '✓ · 입금일 · 되돌리기'로 남음 */
+let pq=[],pqErr="";
+function pqDo(jid,kind,n,from){
+  qcRun(jid,async j=>{const m=moneyOf(j.id);let val,ent;
+    if(kind==="all"){const r=payAllVal(m,TODAY);if(!r){render();return;}val=r.val;ent={jid,kind,from,amt:r.amt,undo:{idx:r.idx,add:r.add},ns:[...r.idx,...(r.add?[val.pays.length-1]:[])]};}
+    else{const p=m.pays[n];if(!p||p.paid){render();return;}val={...m,pays:m.pays.map((x,i)=>i===n?{...x,paid:true,paidOn:TODAY}:x)};ent={jid,kind,from,n,label:p.label,amt:p.amount,undo:{idx:[n],add:0},ns:[n]};}
+    if(await qcWrite(j,{col:"money",val})){pq.push(ent);pqErr="";}else pqErr="저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";render();});}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-pq]");
+  if(b){b.disabled=true;pqDo(b.dataset.jid,b.dataset.pq,+b.dataset.n||0,curTab);return;}
+  const u=e.target.closest("[data-pqu]"),x=u&&pq[+u.dataset.pqu];if(!x)return;u.disabled=true;
+  qcRun(x.jid,async j=>{if(await qcWrite(j,{col:"money",val:payUndoVal(moneyOf(j.id),x.undo)})){pq=pq.filter(y=>y!==x);pqErr="";}else pqErr="되돌리지 못했어요. 다시 눌러 주세요.";render();});});
+const pqFind=(kind,jid,n)=>pq.find(x=>x.kind===kind&&x.jid===jid&&(kind==="all"||x.n===n));
+function pqDone(x,txt){const m=moneyOf(x.jid),p=m.pays[x.ns[0]];
+  return`<span class="pq-ok">✓ ${txt}</span><span class="pq-day"><span class="hint">입금일</span>${pdayHtml(x.jid,x.ns.join(","),p&&p.paidOn)}</span><button type="button" class="linkish pq-undo" data-pqu="${pq.indexOf(x)}">되돌리기</button>`;}
 function dueTag(p){if(!p.due)return`<span class="tag wait">날짜 미정</span>`;const n=dayDiff(TODAY,p.due);
   if(n<0)return`<span class="tag late">지연 ${-n}일</span>`;if(n===0)return`<span class="tag soon">오늘</span>`;
   return`<span class="tag ${n<=7?"soon":"wait"}">D-${n}</span>`;}
@@ -543,8 +582,10 @@ function renderPay(){
     <div class="tile ${t.lateN?"bad":""}"><small>입금 지연</small><b>${t.lateN}건</b>${t.lateN?`<small>${won(t.lateAmt)}</small>`:""}</div>`;
   const withM=jobs.map(j=>({j,m:moneyOf(j.id)})).filter(x=>hasMoney(x.m));
   $("payEmpty").hidden=withM.length>0;
-  const todo=withM.flatMap(x=>x.m.pays.filter(p=>!p.paid).map(p=>({...x,p}))).sort((a,b)=>(a.p.due||"9999").localeCompare(b.p.due||"9999"));
-  $("payTodo").innerHTML=todo.length?todo.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"><td><span class="d">${fmtW(x.p.due)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${won(x.p.amount)}</td><td>${dueTag(x.p)}</td></tr>`).join("")
+  $("payQErr").hidden=!pqErr;$("payQErr").textContent=pqErr;
+  const todo=withM.flatMap(x=>x.m.pays.map((p,n)=>({...x,p,n,q:pqFind("one",x.j.id,n)})).filter(o=>!o.p.paid||o.q)).sort((a,b)=>(a.p.due||"9999").localeCompare(b.p.due||"9999"));
+  $("payTodo").innerHTML=todo.length?todo.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"${x.q?` class="pq-row"`:""}><td><span class="d">${fmtW(x.p.due)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${won(x.p.amount)}</td>
+      <td class="pq-cell"><div class="cell">${x.q?pqDone(x.q,"입금 확인"):`${dueTag(x.p)}<button type="button" class="btn ghost sm pq-btn" data-pq="one" data-jid="${esc(x.j.id)}" data-n="${x.n}">입금 확인</button>`}</div></td></tr>`).join("")
     :`<tr><td colspan="5" class="hint">받기로 한 입금 일정이 없어요.</td></tr>`;
   const done=withM.flatMap(x=>x.m.pays.filter(p=>p.paid&&p.paidOn&&p.paidOn>=addDays(TODAY,-30)).map(p=>({...x,p}))).sort((a,b)=>b.p.paidOn.localeCompare(a.p.paidOn));
   $("payDone").innerHTML=done.length?done.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"><td><span class="d">${fmtW(x.p.paidOn)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${won(x.p.amount)}</td></tr>`).join("")
@@ -552,11 +593,13 @@ function renderPay(){
   // 현장별 수금: 정산 중 / 정산 종료(받을 돈 다 받음)로 나눔
   const perAll=withM.filter(x=>billTotal(x.m)>0),doneN=perAll.filter(x=>settledM(x.m)).length,lastIn=m=>m.pays.map(p=>p.paidOn||"").sort().pop()||"";
   $("payCats").innerHTML=perAll.length?[["open","정산 중",perAll.length-doneN],["done","정산 종료",doneN]].map(([k,l,n])=>`<button class="chip${k===payCat?" on":""}" type="button" data-paycat="${k}" aria-pressed="${k===payCat}">${l} <b>${n}</b></button>`).join(""):"";
-  const perJob=perAll.filter(x=>settledM(x.m)===(payCat==="done")).sort((a,b)=>payCat==="done"?lastIn(b.m).localeCompare(lastIn(a.m)):unpaidOf(b.m)-unpaidOf(a.m)||a.j.name.localeCompare(b.j.name));
+  const perJob=perAll.filter(x=>pqFind("all",x.j.id)?payCat==="open":settledM(x.m)===(payCat==="done")).sort((a,b)=>payCat==="done"?lastIn(b.m).localeCompare(lastIn(a.m)):unpaidOf(b.m)-unpaidOf(a.m)||a.j.name.localeCompare(b.j.name));
   $("payJobs").innerHTML=perJob.length?perJob.map(({j,m})=>{const u=unpaidOf(m),next=m.pays.filter(p=>!p.paid&&p.due).map(p=>p.due).sort()[0];
-    const gap=billTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0);
+    const gap=billTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0),q=pqFind("all",j.id);
+    if(q)return`<tr data-j="${esc(j.id)}" tabindex="0" class="pq-row"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small></td><td class="num" data-l="받을 돈">${won(billTotal(m))}</td><td class="num" data-l="받은 돈">${won(received(m))}</td><td class="num" data-l="미수금">0원</td>
+      <td class="full pq-cell"><div class="cell">${pqDone(q,`수금 완료 · ${won(q.amt)} 받음`)}</div></td></tr>`;
     return`<tr data-j="${esc(j.id)}" tabindex="0"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small></td><td class="num" data-l="받을 돈">${won(billTotal(m))}</td><td class="num" data-l="받은 돈">${won(received(m))}</td><td class="num" data-l="미수금">${u?`<b>${won(u)}</b>`:"0원"}</td>
-      <td class="full"><div class="cell">${settledM(m)?`<span class="tag st-end">정산 종료</span>`:payTag(j)}${next?`<span class="hint">다음 ${fmt(next)}</span>`:""}${gap>0&&u?`<span class="hint">일정 없는 금액 ${won(gap)}</span>`:""}</div></td></tr>`}).join("")
+      <td class="full"><div class="cell">${settledM(m)?`<span class="tag st-end">정산 종료</span>`:payTag(j)}${next?`<span class="hint">다음 ${fmt(next)}</span>`:""}${gap>0&&u?`<span class="hint">일정 없는 금액 ${won(gap)}</span>`:""}${u?`<button type="button" class="btn sm pq-btn pq-all" data-pq="all" data-jid="${esc(j.id)}">수금 완료</button>`:""}</div></td></tr>`}).join("")
     :`<tr><td colspan="5" class="hint">${!perAll.length?"계약금액을 넣은 현장이 없어요.":payCat==="done"?"정산이 끝난 현장이 아직 없어요.":"정산 중인 현장이 없어요."}</td></tr>`;
 }
 document.addEventListener("click",e=>{const c=e.target.closest("[data-paycat]");if(!c)return;payCat=c.dataset.paycat;renderPay();});
@@ -1546,8 +1589,9 @@ $("saveBtn").onclick=async()=>{const name=$("f-name").value.trim();
   finally{$("saveBtn").disabled=false;$("saveBtn").textContent="저장"}};
 document.addEventListener("click",e=>{const c=e.target.closest("[data-cat]");if(c){boardCat=boardCat===c.dataset.cat?"":c.dataset.cat;if(curTab!=="board")tab("board");render();return;}
   const t=e.target.closest("[data-tab]");if(t){tab(t.dataset.tab);return;}
+  if(e.target.closest("[data-pq],[data-pqu],.pday"))return;
   const r=e.target.closest("[data-j]");if(r){const j=jobs.find(x=>x.id===r.dataset.j);if(j)openView(j,r.dataset.mode);}});
-document.addEventListener("keydown",e=>{if(e.key==="Enter"){const r=e.target.closest&&e.target.closest("tr[data-j],li[data-j]");if(r){const j=jobs.find(x=>x.id===r.dataset.j);if(j)openView(j);}}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"){if(e.target.closest&&e.target.closest("button,input,label.pday"))return;const r=e.target.closest&&e.target.closest("tr[data-j],li[data-j]");if(r){const j=jobs.find(x=>x.id===r.dataset.j);if(j)openView(j);}}});
 /* 오늘 할 일 (홈): 앱을 열면 먼저 보이는 화면. 오늘·내일·앞으로 7일 일정, 확인할 일 */
 const locDay=ts=>{const d=new Date(ts);return isNaN(d)?"":`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
 const jBtn=j=>`<button type="button" class="linkish" data-j="${esc(j.id)}">${esc(j.name)}</button>`;
@@ -1561,7 +1605,7 @@ function homeItem(x,ds){const j=x.j;
   return`<li><i class="dot ring ${kc(j)}"></i><div><span class="hm-k">추가 투입</span> ${jBtn(j)}<div class="dmeta"><span>+${+x.x.people}명</span>${x.x.note?`<span class="hint">${esc(x.x.note)}</span>`:""}</div></div></li>`;}
 const homeDay=ds=>dayItems(ds).sort((a,b)=>homeOrder[a.t]-homeOrder[b.t]);
 function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)=>`<span>${mode?jBtn(j).replace("<button ",`<button data-mode="${mode}" `):jBtn(j)}${more?` <span class="hint">${more}</span>`:""}</span>`;
-  const add=(tone,title,list,unit,go)=>{if(list.length)A.push({tone,title,list,unit,go});};
+  const add=(tone,title,list,unit,go,done)=>{if(list.length||(done&&done.length))A.push({tone,title,list,unit,go,done});};
   const wk=addDays(TODAY,7);
   add("late","시공자 미배정 (7일 안)",live.filter(noCrewSoon).map(j=>it(j,noCrewDays(j).filter(d=>d>=TODAY&&d<=wk).map(fmt).join(", "))),"곳");
   add("late","시공자 겹침",clashList(TODAY,addDays(TODAY,60)).sort((a,b)=>a.d.localeCompare(b.d)).map(c=>`<span><button type="button" class="linkish" data-day="${c.d}">${esc(c.n)} ${fmt(c.d)}</button></span>`),"건",["crew","시공자별 보기"]);
@@ -1569,7 +1613,9 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   add("late","납기 지남, 생산 완료 체크 안 함",live.filter(j=>fs(j)==="prd"&&j.i.fl.pr.due&&j.i.fl.pr.due<TODAY).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)}`)),"곳");
   add("late","시공 7일 안, 생산 완료 전",live.filter(j=>["dwg","prd"].includes(fs(j))&&j.i.start&&j.i.start<=wk).map(j=>it(j,`시공 ${fmt(j.i.start)} · 지금 ${FLOW_NAME[fs(j)]}`)),"곳");
   add("late","납기가 시공 시작보다 늦음",live.filter(prLate).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)} · 시공 ${fmt(j.i.start)}`)),"곳");
-  if(isAdmin)add("late","입금 지연",jobs.flatMap(j=>overdue(moneyOf(j.id)).map(p=>({j,p}))).sort((a,b)=>a.p.due.localeCompare(b.p.due)).map(x=>it(x.j,`${esc(x.p.label)} ${won(x.p.amount)} · ${dayDiff(x.p.due,TODAY)}일 지남`,"money")),"건",["pay","고객 수금 보기"]);
+  if(isAdmin)add("late","입금 지연",jobs.flatMap(j=>{const m=moneyOf(j.id);return overdue(m).map(p=>({j,p,n:m.pays.indexOf(p)}));}).sort((a,b)=>a.p.due.localeCompare(b.p.due))
+    .map(x=>`<span class="pq-al">${jBtn(x.j).replace("<button ",`<button data-mode="money" `)} <span class="hint">${esc(x.p.label)} ${won(x.p.amount)} · ${dayDiff(x.p.due,TODAY)}일 지남</span><button type="button" class="btn ghost sm pq-btn" data-pq="one" data-jid="${esc(x.j.id)}" data-n="${x.n}">입금 확인</button></span>`),"건",["pay","고객 수금 보기"],
+    pq.filter(q=>q.kind==="one"&&q.from==="home").map(q=>{const j=jobs.find(y=>y.id===q.jid);return j?`<span class="pq-al pq-row"><b>${esc(j.name)}</b> ${pqDone(q,`${esc(q.label)} ${won(q.amt)} 입금 확인`)}</span>`:"";}));
   if(isAdmin){const cw=costList().filter(o=>gotWait(o.x)),lbl=o=>`${o.x.v?esc(o.x.v):esc(o.x.cat)}${o.x.note?` ${esc(o.x.note)}`:""}`;
     add("late","입고 예정일 지남 (입고 확인 안 함)",cw.filter(o=>o.x.due<TODAY).sort((a,b)=>a.x.due.localeCompare(b.x.due)).map(o=>it(o.j,`${lbl(o)} · 예정 ${fmt(o.x.due)}`,"money")),"건",["vend","거래처 정산 보기"]);
     add("late","입고 예정이 시공 시작보다 늦음",cw.filter(o=>o.x.due>=TODAY&&o.j.i.start&&o.j.i.start>=TODAY&&o.x.due>o.j.i.start).map(o=>it(o.j,`${lbl(o)} · 입고 ${fmt(o.x.due)} · 시공 ${fmt(o.j.i.start)}`,"money")),"건",["vend","거래처 정산 보기"]);}
@@ -1610,8 +1656,8 @@ function renderHome(){if(!loaded)return;
   $("hmWeek").innerHTML=week.join("")||none("모레부터 7일 동안 잡힌 일정이 없어요.");
   const al=homeAlerts(),red=al.filter(a=>a.tone==="late").reduce((n,a)=>n+a.list.length,0);
   $("hmSum").textContent=`오늘 일정 ${t0.length}건`+(red?` · 급한 일 ${red}건`:al.length?" · 급한 일 없음":" · 확인할 일 없음");
-  $("hmAlerts").innerHTML=al.length?al.map(a=>`<div class="hm-al ${a.tone}"><div class="hm-al-h"><b>${a.title}</b>${a.unit?`<span class="n">${a.list.length}${a.unit}</span>`:""}${a.go?`<button type="button" class="btn ghost sm" data-go="${a.go[0]}">${a.go[1]}</button>`:""}</div><div class="hm-al-b">${a.list.slice(0,8).join("")}${a.list.length>8?`<span class="hint">외 ${a.list.length-8}${a.unit}</span>`:""}</div></div>`).join("")
-    :`<p class="hm-none">지금 확인할 일이 없어요.</p>`;
+  $("hmAlerts").innerHTML=(pqErr&&curTab==="home"?`<p class="err">${pqErr}</p>`:"")+(al.length?al.map(a=>`<div class="hm-al ${a.tone}"><div class="hm-al-h"><b>${a.title}</b>${a.unit&&a.list.length?`<span class="n">${a.list.length}${a.unit}</span>`:""}${a.go?`<button type="button" class="btn ghost sm" data-go="${a.go[0]}">${a.go[1]}</button>`:""}</div><div class="hm-al-b">${a.list.slice(0,8).join("")}${a.list.length>8?`<span class="hint">외 ${a.list.length-8}${a.unit}</span>`:""}${(a.done||[]).join("")}</div></div>`).join("")
+    :`<p class="hm-none">지금 확인할 일이 없어요.</p>`);
   $("homeBadge").textContent=red>99?"99+":String(red);$("homeBadge").hidden=!red;$("nav-home").setAttribute("aria-label",red?`경영 대시보드, 급한 일 ${red}건`:"경영 대시보드");if(curTab==="home")pgHead();}
 document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!g)return;const [v,arg]=g.dataset.go.split(":");
   if(v==="wage"&&arg){wgY=+arg.slice(0,4);wgM=+arg.slice(5,7);}
@@ -1628,7 +1674,7 @@ const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEW
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
 function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hidden=true;
-  if(!VIEWS.includes(which)||(!isAdmin&&ADMIN_VIEWS.includes(which)))which="board";curTab=which;
+  if(!VIEWS.includes(which)||(!isAdmin&&ADMIN_VIEWS.includes(which)))which="board";if(which!==curTab&&(pq.length||pqErr)){pq=[];pqErr="";if(loaded)setTimeout(render,0);}curTab=which;
   const g=groupOf(which);lastSub[g]=which;
   VIEWS.forEach(v=>{$("tab-"+v).setAttribute("aria-selected",v===which);$("view-"+v).hidden=v!==which;});
   Object.keys(GROUPS).forEach(k=>{$("sub-"+k).hidden=k!==g;if(k===g)$("nav-"+k).setAttribute("aria-current","page");else $("nav-"+k).removeAttribute("aria-current");});
