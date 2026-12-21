@@ -413,7 +413,7 @@ button.chip{color:var(--fg);cursor:pointer;font-family:inherit}
 .subbar .tab[aria-selected="true"]{color:var(--accent);font-weight:700}
 .subbar .tabs.one{visibility:hidden}
 .subbar>.btn{flex:none}
-#sub-home{display:none!important}
+/* 01 경영 대시보드도 탭 둘(오늘 할 일 · 투두리스트)이라 탭 줄을 보여 줌 */
 .pg-title{margin:-4px 0 0;font-family:var(--serif);font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
 #app[data-g="home"]>#pgTitle{display:none}
 #app:not([data-g="site"]) :is(#summary,#form){display:none!important}
@@ -453,7 +453,7 @@ button.chip{color:var(--fg);cursor:pointer;font-family:inherit}
 .hm-al-b .linkish{font-weight:500}
 .hm-none{margin:0;padding:12px 2px;border-bottom:1px solid var(--line);color:var(--ok);font-size:14px}
 @media (max-width:900px){.hm-cols{display:flex;flex-direction:column;align-items:stretch}.hm-col{display:contents}
-  .hm-today{order:1}.hm-alert{order:2}.hm-tmr{order:3}.hm-week{order:4}}
+  .hm-today{order:1}.hm-todo{order:2}.hm-alert{order:3}.hm-tmr{order:4}.hm-week{order:5}}
 @media (max-width:700px){
   h1 .wm{font-size:17px;letter-spacing:.28em}
   .gnav{gap:22px;margin-top:-8px}
@@ -1149,6 +1149,68 @@ tbody tr:hover{background:var(--bg)}
 @media (max-width:900px){.subbar{margin-top:-14px}.tile b{font-size:18px}}
 @media (max-width:370px){.subbar .tabs{gap:13px}}
 </style>
+<style id="todo-css">
+/* ===== 직책별 투두리스트 (업데이트 19) ===== */
+#tdBody{display:flex;flex-direction:column;gap:14px}
+.td-chips{margin:0}
+.td-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start}
+.td-grid.one{grid-template-columns:minmax(0,760px)}
+.td-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px 10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.td-h{display:flex;align-items:baseline;gap:6px 8px;flex-wrap:wrap}
+.view .td-h h3,.td-h h3{margin:0;font-size:17px;font-weight:800}
+.td-h .tag{vertical-align:0;margin:0}
+.td-n{margin-left:auto;font-size:13px;color:var(--muted)}
+.td-n b{color:var(--fg);font-weight:800}
+.td-late,.td-n b.td-late{color:var(--late);font-weight:700}
+.td-ppl{margin:-6px 0 0;font-size:12px}
+.td-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
+.td-add input[name=body]{flex:1 1 150px;min-width:0;font-size:16px;height:38px;padding:0 10px;border-color:var(--line2);background:var(--surface)}
+.td-add select{height:38px;font-size:15px;flex:0 1 auto;max-width:130px;border-color:var(--line2);background:var(--surface)}
+.td-dd{flex-direction:row;align-items:center;gap:4px;font-size:12px;margin:0;white-space:nowrap}
+.td-dd input{height:38px;font-size:14px;padding:0 6px;border-color:var(--line2);background:var(--surface)}
+.td-add .btn{height:38px;padding:0 14px;font-size:14px}
+.td-noask{margin:0}
+.td-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.td-it{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.td-it:first-child{border-top:0}
+.td-ck{flex:none;flex-direction:row;align-items:center;justify-content:center;width:30px;height:30px;margin:-4px 0 -4px -5px;cursor:pointer}
+.td-ck input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.td-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.td-txt{background:none;border:0;padding:0;font:inherit;font-size:15px;font-weight:500;color:var(--fg);text-align:left;cursor:pointer;overflow-wrap:anywhere;line-height:1.45}
+.td-txt:hover{text-decoration:underline;text-underline-offset:3px}
+.td-it.done .td-txt{color:var(--muted);text-decoration:line-through}
+.td-it.late .td-txt{font-weight:700}
+.td-meta{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--muted);align-items:center}
+.td-meta .linkish{font-size:12px;font-weight:600}
+.td-meta .tag{margin:0;vertical-align:0}
+.tag.td-to{color:var(--fg);border:1px solid var(--line2)}
+.td-due.late{color:var(--late);font-weight:700}
+.td-due.soon{color:var(--soon);font-weight:700}
+.td-due .wk{font-size:inherit}
+.td-by{color:var(--ok)}
+.td-by.wait{color:var(--muted)}
+.td-note::before{content:"✎ "}
+.td-empty{padding:10px 0;color:var(--muted);font-size:13px}
+.td-dtog{font-size:13px;font-weight:600;color:var(--muted);align-self:flex-start;padding:4px 0}
+.td-undo{margin:0;font-size:13px;color:var(--ok);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.td-undo .linkish{font-size:13px}
+.hm-sec.hm-todo{gap:10px}
+.hm-todo h3 .linkish{font-weight:800}
+.td-others{margin:0 0 10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}
+.td-others .linkish{font-size:13px}
+.td-more{font-size:13px;align-self:flex-start;padding:0 0 8px}
+.mine-td{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+.mine-td.late{border-left-color:var(--late)}
+.td-info{margin:0;line-height:1.6}
+#td-posbox{display:block}
+#td-posbox :is(input,select){width:100%;box-sizing:border-box;font-size:16px}
+.td-donechk{font-weight:600}
+.tag.td-mine{color:var(--accent);background:var(--soon-bg)}
+.ac-set .ac-title{font-size:14px;height:34px;min-width:0;flex:1 1 110px;max-width:170px;padding:0 10px}
+.ac-19{margin:4px 0 8px}
+@media (max-width:900px){.td-grid,.td-grid.one{grid-template-columns:minmax(0,1fr)}.td-card{padding:14px 14px 8px}}
+@media (max-width:560px){.td-add input[name=body]{flex-basis:100%}.td-add select{flex:1 1 auto;max-width:none}.td-dd{flex:1 1 auto}.td-dd input{flex:1;min-width:0}}
+</style>
 </head>
 <body>
 <section class="login" id="login" hidden>
@@ -1193,10 +1255,10 @@ tbody tr:hover{background:var(--bg)}
   <div class="update" id="updNote" hidden>현장 사진·수금·매출 기능을 쓰려면 Supabase 업데이트를 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-02.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 전부 복사해 Supabase의 SQL Editor에 붙여넣고 Run을 누르면 끝나요.</div>
 
   <div class="subbar" id="sub-home" hidden>
-    <div class="tabs one" role="tablist" aria-label="오늘"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button></div>
+    <div class="tabs" role="tablist" aria-label="경영 대시보드"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button><button class="tab" role="tab" id="tab-todo" aria-selected="false">투두리스트</button></div>
   </div>
   <div class="subbar crew-tabs" id="crewTabs" hidden>
-    <div class="tabs" role="tablist" aria-label="시공자 화면"><button class="tab" role="tab" id="ctab-mine" data-cv="mine" aria-selected="true">내 일정</button><button class="tab" role="tab" id="ctab-cal" data-cv="cal" aria-selected="false">달력</button></div>
+    <div class="tabs" role="tablist" aria-label="시공자 화면"><button class="tab" role="tab" id="ctab-mine" data-cv="mine" aria-selected="true">내 일정</button><button class="tab" role="tab" id="ctab-todo" data-cv="todo" aria-selected="false" hidden>할 일</button><button class="tab" role="tab" id="ctab-cal" data-cv="cal" aria-selected="false">달력</button></div>
   </div>
   <div class="pg-head"><div class="pg-cat" id="pgCat">02 현장 관리</div><h2 class="pg-title" id="pgTitle">현장 목록</h2></div>
   <div class="subbar" id="sub-site">
@@ -1391,11 +1453,15 @@ tbody tr:hover{background:var(--bg)}
         <div class="hm-sec hm-week"><h3>앞으로 7일</h3><ul class="dlist hm-days" id="hmWeek"></ul></div>
       </div>
       <div class="hm-col">
+        <div class="hm-sec hm-todo" id="hmTodo" hidden></div>
         <div class="hm-sec hm-alert"><h3>확인할 일</h3><div class="hm-als" id="hmAlerts"></div></div>
       </div>
     </div>
     <p class="sub">이름을 누르면 현장 내용이, 날짜를 누르면 그날 일정이 열려요.</p>
   </section>
+
+  <!-- 직책별 투두리스트 (업데이트 19): 대표는 모든 직책, 직원·시공자는 자기 직책 + 부탁한 일 -->
+  <section id="view-todo" class="view" hidden><div id="tdBody"></div></section>
 
   <section id="view-board">
     <div class="bd-search"><input type="search" id="q" enterkeyhint="search" autocomplete="off" placeholder="현장 검색 · 이름, 주소, 전화번호, 시공자" aria-label="현장 검색"></div>
@@ -1706,6 +1772,24 @@ tbody tr:hover{background:var(--bg)}
 <datalist id="es-spaces"></datalist>
 <datalist id="es-units"><option value="자"><option value="EA"><option value="개"><option value="짝"><option value="세트"><option value="식"><option value="m"><option value="㎡"><option value="대"></datalist>
 <div id="printArea"></div>
+<div class="sheet" id="tdSheet" hidden role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+  <div class="sheet-card">
+    <div class="sheet-head"><h2 id="tdTitle">할 일</h2><button class="btn ghost sm" type="button" id="tdClose">닫기</button></div>
+    <form class="as-form td-form" id="tdForm" novalidate>
+      <label>할 일<input id="td-body" maxlength="200" autocomplete="off"></label>
+      <div class="as-grid">
+        <label>직책<span id="td-posbox"></span></label>
+        <label>언제까지<input type="date" id="td-due"></label>
+        <label class="wide">현장<select id="td-job"></select></label>
+        <label class="wide">메모<textarea id="td-note" rows="3" maxlength="2000"></textarea></label>
+      </div>
+      <label class="check td-donechk"><input type="checkbox" id="td-done"><span>다 했어요</span></label>
+      <p class="hint td-info" id="td-info" hidden></p>
+      <div class="err" id="td-err" hidden></div>
+      <div class="qa-btns"><button class="btn" id="td-save">저장</button><button class="btn del" type="button" id="td-del" hidden>이 할 일 지우기</button></div>
+    </form>
+  </div>
+</div>
 <div class="sheet" id="asSheet" hidden role="dialog" aria-modal="true" aria-labelledby="asTitle">
   <div class="sheet-card">
     <div class="sheet-head"><h2 id="asTitle">AS 접수</h2><button class="btn ghost sm" type="button" id="asClose">닫기</button></div>
@@ -1834,6 +1918,7 @@ tbody tr:hover{background:var(--bg)}
 <script src="estimate.js"></script>
 <script src="bank.js"></script>
 <script src="as.js"></script>
+<script src="todo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
