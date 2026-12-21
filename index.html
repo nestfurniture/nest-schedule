@@ -413,7 +413,7 @@ button.chip{color:var(--fg);cursor:pointer;font-family:inherit}
 .subbar .tab[aria-selected="true"]{color:var(--accent);font-weight:700}
 .subbar .tabs.one{visibility:hidden}
 .subbar>.btn{flex:none}
-/* 01 경영 대시보드도 탭 둘(오늘 할 일 · 투두리스트)이라 탭 줄을 보여 줌 */
+#sub-home{display:none!important}
 .pg-title{margin:-4px 0 0;font-family:var(--serif);font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
 #app[data-g="home"]>#pgTitle{display:none}
 #app:not([data-g="site"]) :is(#summary,#form){display:none!important}
@@ -1150,8 +1150,7 @@ tbody tr:hover{background:var(--bg)}
 @media (max-width:370px){.subbar .tabs{gap:13px}}
 </style>
 <style id="todo-css">
-/* ===== 직책별 투두리스트 (업데이트 19) ===== */
-#tdBody{display:flex;flex-direction:column;gap:14px}
+/* ===== 직책별 할 일 (업데이트 19): 오늘 할 일 화면 · 시공자 내 일정 맨 위 ===== */
 .td-chips{margin:0}
 .td-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start}
 .td-grid.one{grid-template-columns:minmax(0,760px)}
@@ -1163,13 +1162,10 @@ tbody tr:hover{background:var(--bg)}
 .td-n b{color:var(--fg);font-weight:800}
 .td-late,.td-n b.td-late{color:var(--late);font-weight:700}
 .td-ppl{margin:-6px 0 0;font-size:12px}
-.td-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
-.td-add input[name=body]{flex:1 1 150px;min-width:0;font-size:16px;height:38px;padding:0 10px;border-color:var(--line2);background:var(--surface)}
+.td-add{display:flex;gap:6px;align-items:center;margin:0}
+.td-add input[name=body]{flex:1 1 auto;min-width:0;font-size:16px;height:38px;padding:0 10px;border-color:var(--line2);background:var(--surface)}
 .td-add select{height:38px;font-size:15px;flex:0 1 auto;max-width:130px;border-color:var(--line2);background:var(--surface)}
-.td-dd{flex-direction:row;align-items:center;gap:4px;font-size:12px;margin:0;white-space:nowrap}
-.td-dd input{height:38px;font-size:14px;padding:0 6px;border-color:var(--line2);background:var(--surface)}
-.td-add .btn{height:38px;padding:0 14px;font-size:14px}
-.td-noask{margin:0}
+.td-add .btn{flex:none;height:38px;padding:0 14px;font-size:14px}
 .td-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .td-it{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 .td-it:first-child{border-top:0}
@@ -1194,7 +1190,7 @@ tbody tr:hover{background:var(--bg)}
 .td-dtog{font-size:13px;font-weight:600;color:var(--muted);align-self:flex-start;padding:4px 0}
 .td-undo{margin:0;font-size:13px;color:var(--ok);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .td-undo .linkish{font-size:13px}
-.hm-sec.hm-todo{gap:10px}
+.hm-sec:is(.hm-todo,.mine-todo){gap:10px}
 .hm-todo h3 .linkish{font-weight:800}
 .td-others{margin:0 0 10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}
 .td-others .linkish{font-size:13px}
@@ -1209,7 +1205,7 @@ tbody tr:hover{background:var(--bg)}
 .ac-set .ac-title{font-size:14px;height:34px;min-width:0;flex:1 1 110px;max-width:170px;padding:0 10px}
 .ac-19{margin:4px 0 8px}
 @media (max-width:900px){.td-grid,.td-grid.one{grid-template-columns:minmax(0,1fr)}.td-card{padding:14px 14px 8px}}
-@media (max-width:560px){.td-add input[name=body]{flex-basis:100%}.td-add select{flex:1 1 auto;max-width:none}.td-dd{flex:1 1 auto}.td-dd input{flex:1;min-width:0}}
+@media (max-width:560px){.td-add.ask{flex-wrap:wrap}.td-add.ask select{flex:1 1 100%;max-width:none}}
 </style>
 </head>
 <body>
@@ -1255,10 +1251,10 @@ tbody tr:hover{background:var(--bg)}
   <div class="update" id="updNote" hidden>현장 사진·수금·매출 기능을 쓰려면 Supabase 업데이트를 한 번 해야 해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-02.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 전부 복사해 Supabase의 SQL Editor에 붙여넣고 Run을 누르면 끝나요.</div>
 
   <div class="subbar" id="sub-home" hidden>
-    <div class="tabs" role="tablist" aria-label="경영 대시보드"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button><button class="tab" role="tab" id="tab-todo" aria-selected="false">투두리스트</button></div>
+    <div class="tabs one" role="tablist" aria-label="오늘"><button class="tab" role="tab" id="tab-home" aria-selected="false">오늘 할 일</button></div>
   </div>
   <div class="subbar crew-tabs" id="crewTabs" hidden>
-    <div class="tabs" role="tablist" aria-label="시공자 화면"><button class="tab" role="tab" id="ctab-mine" data-cv="mine" aria-selected="true">내 일정</button><button class="tab" role="tab" id="ctab-todo" data-cv="todo" aria-selected="false" hidden>할 일</button><button class="tab" role="tab" id="ctab-cal" data-cv="cal" aria-selected="false">달력</button></div>
+    <div class="tabs" role="tablist" aria-label="시공자 화면"><button class="tab" role="tab" id="ctab-mine" data-cv="mine" aria-selected="true">내 일정</button><button class="tab" role="tab" id="ctab-cal" data-cv="cal" aria-selected="false">달력</button></div>
   </div>
   <div class="pg-head"><div class="pg-cat" id="pgCat">02 현장 관리</div><h2 class="pg-title" id="pgTitle">현장 목록</h2></div>
   <div class="subbar" id="sub-site">
@@ -1441,7 +1437,7 @@ tbody tr:hover{background:var(--bg)}
   </section>
 
   <!-- 시공자 화면: 시공자 계정(내 정보에서 이름을 고른 직원 계정)은 이 화면만 보임 -->
-  <section id="view-mine" class="view" hidden><div id="mineBody"></div></section>
+  <section id="view-mine" class="view" hidden><div class="hm-sec mine-todo" id="mineTodo" hidden></div><div id="mineBody"></div></section>
 
   <section id="view-home" class="view hm" hidden>
     <div class="hm-head"><h2 class="pg-title" id="hmDate"></h2><p class="hm-sum" id="hmSum"></p></div>
@@ -1459,9 +1455,6 @@ tbody tr:hover{background:var(--bg)}
     </div>
     <p class="sub">이름을 누르면 현장 내용이, 날짜를 누르면 그날 일정이 열려요.</p>
   </section>
-
-  <!-- 직책별 투두리스트 (업데이트 19): 대표는 모든 직책, 직원·시공자는 자기 직책 + 부탁한 일 -->
-  <section id="view-todo" class="view" hidden><div id="tdBody"></div></section>
 
   <section id="view-board">
     <div class="bd-search"><input type="search" id="q" enterkeyhint="search" autocomplete="off" placeholder="현장 검색 · 이름, 주소, 전화번호, 시공자" aria-label="현장 검색"></div>
