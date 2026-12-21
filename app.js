@@ -249,38 +249,38 @@ function dayItems(ds){const out=[],cj=calJobs();
   cj.forEach(j=>j.f.as.forEach(a=>{if(a.date===ds)out.push({t:"a",j,a});}));
   cj.forEach(j=>j.f.extra.forEach(x=>{if(x.date===ds)out.push({t:"x",j,x});}));
   return out;}
+/* 달력(칸 막대 · 날짜 팝업)에는 실측을 안 보여 줌 (2026-12-21 사장님 요청). 실측은 오늘 할 일 · 현장 목록 · 현장 보기에서 봄 */
+const calItems=ds=>dayItems(ds).filter(x=>x.t!=="m");
 /* 같은 현장의 연속된 시공일은 한 주 안에서 막대 하나로 이어서 그림. 그날 시공자가 바뀌면 막대 안에서 나눠 표시 */
 function renderCal(){
   $("calTitle").textContent=`${calY}년 ${calM+1}월`;
   const first=new Date(calY,calM,1),start=new Date(first);start.setDate(1-first.getDay());
   let h="일월화수목금토".split("").map((d,k)=>`<div class="dow${k===0?" sun":""}">${d}</div>`).join("");
-  const weeks=Math.ceil((first.getDay()+new Date(calY,calM+1,0).getDate())/7),ord={i:0,m:1,a:2,x:3},cj=calJobs();
+  const weeks=Math.ceil((first.getDay()+new Date(calY,calM+1,0).getDate())/7),ord={i:0,a:1,x:2},cj=calJobs();
   const wd=new Map(cj.map(j=>[j.id,new Set(workDays(j))]));
   for(let w=0;w<weeks;w++){
     const dd=[...Array(7)].map((_,k)=>{const d=new Date(start);d.setDate(start.getDate()+w*7+k);return d;}),ds=dd.map(d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`);
     const items=[];
     cj.forEach(j=>{const set=wd.get(j.id);for(let k=0;k<7;k++){if(!set.has(ds[k]))continue;let e=k;while(e<6&&set.has(ds[e+1]))e++;
       items.push({t:"i",j,s:k,e,cl:k===0&&set.has(addDays(ds[0],-1)),cr:e===6&&set.has(addDays(ds[6],1))});k=e;}});
-    ds.forEach((d,k)=>cj.forEach(j=>{if(j.m.date===d)items.push({t:"m",j,s:k,e:k});
-      j.f.as.forEach(a=>{if(a.date===d)items.push({t:"a",j,a,s:k,e:k});});j.f.extra.forEach(x=>{if(x.date===d)items.push({t:"x",j,x,s:k,e:k});});}));
-    items.sort((a,b)=>(a.t==="i"?0:1)-(b.t==="i"?0:1)||a.s-b.s||(b.e-b.s)-(a.e-a.s)||ord[a.t]-ord[b.t]||(a.t==="m"&&b.t==="m"?byMT(a.j,b.j):0)||(a.j.i.start||"").localeCompare(b.j.i.start||""));
+    ds.forEach((d,k)=>cj.forEach(j=>{j.f.as.forEach(a=>{if(a.date===d)items.push({t:"a",j,a,s:k,e:k});});j.f.extra.forEach(x=>{if(x.date===d)items.push({t:"x",j,x,s:k,e:k});});}));
+    items.sort((a,b)=>(a.t==="i"?0:1)-(b.t==="i"?0:1)||a.s-b.s||(b.e-b.s)-(a.e-a.s)||ord[a.t]-ord[b.t]||(a.j.i.start||"").localeCompare(b.j.i.start||""));
     const lanes=[];items.forEach(it=>{let L=0;while((lanes[L]||[]).some(o=>o.s<=it.e&&it.s<=o.e))L++;(lanes[L]=lanes[L]||[]).push(it);it.L=L;});
     const pos=(s,e,L)=>`style="grid-column:${s+1}/${e+2};grid-row:${L+2}" data-ds="${ds.slice(s,e+1).join(" ")}"`;
     const ev=items.map(x=>{const j=x.j;
       if(x.t==="i"){const subs=[];for(let k=x.s;k<=x.e;k++){const cr=crewOn(j,ds[k]),key=cr.join("·"),u=subs[subs.length-1];if(u&&u.key===key)u.e=k;else subs.push({s:k,e:k,key,cr});}
         return subs.map((u,n)=>{const who=u.cr.length?u.cr.join("·"):"미배정",jl=n>0||x.cl,jr=n<subs.length-1||x.cr;
           return`<div class="ev i ${kc(j)}${u.cr.length?"":" none"}${jl?" jl":""}${jr?" jr":""}${n>0?" sub":""}${u.e-u.s>=2?" w3":""}" ${pos(u.s,u.e,x.L)}>${n?`&#8203;<span class="evc">${esc(who)}</span>`:`${short(j)}<span class="evc"> · ${esc(who)}</span>`}</div>`;}).join("");}
-      if(x.t==="m")return`<div class="ev m" ${pos(x.s,x.e,x.L)}><span class="evp">실측 </span>${j.m.time?`<span class="evt">${j.m.time} </span>`:""}${short(j)}</div>`;
       if(x.t==="a")return`<div class="ev a ${x.a.done?"done":""}" ${pos(x.s,x.e,x.L)}><span class="evp">AS </span>${short(j)}<span class="evc">${x.a.crew?` · ${esc(x.a.crew)}`:""}</span></div>`;
       return`<div class="ev x ${kc(j)}" ${pos(x.s,x.e,x.L)}>+${+x.x.people}명 ${short(j)}</div>`;}).join("");
-    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const hn=holi(ds[k]),we=k===0||k===6||!!hn,n=dayItems(ds[k]).length;
+    h+=`<div class="wk" style="grid-template-rows:var(--nh)${lanes.length?` repeat(${lanes.length},auto)`:""} 1fr">`+dd.map((d,k)=>{const hn=holi(ds[k]),we=k===0||k===6||!!hn,n=calItems(ds[k]).length;
       return`<div class="day ${d.getMonth()!==calM?"other":""} ${ds[k]===TODAY?"today":""} ${we?"we":""}${k===0||hn?" red":""} ${ds[k]===selDay?"sel":""}" style="grid-column:${k+1}" data-day="${ds[k]}" role="button" tabindex="0" aria-label="${d.getMonth()+1}월 ${d.getDate()}일${hn?` ${esc(hn)}`:""} 일정 ${n}건"><div class="dh"><span class="n">${d.getDate()}</span>${hn?`<span class="hn" title="${esc(hn)}"><span class="hl">${esc(hn)}</span><span class="hs">${esc(holiS(ds[k]))}</span></span>`:""}</div></div>`;}).join("")+ev+`</div>`;}
   $("cal").innerHTML=h;
 }
 function openDay(ds){selDay=ds;
   const [y,m]=ds.split("-").map(Number);if(y!==calY||m-1!==calM){calY=y;calM=m-1;}
   renderCal();
-  const items=dayItems(ds),by=t=>items.filter(x=>x.t===t);
+  const items=calItems(ds),by=t=>items.filter(x=>x.t===t);
   const place=j=>sub(j)?`<small>${sub(j)}</small>`:"",nm=j=>crewAs?`<b class="jv-plain">${esc(j.name)}</b>`:jvName(j);
   const sec=(title,list,fn)=>list.length?`<div class="dsec"><h3>${title} <span class="hint">${list.length}곳</span></h3><ul class="dlist">${list.map(fn).join("")}</ul></div>`:"";
   $("dayTitle").innerHTML=`${+ds.slice(5,7)}월 ${+ds.slice(8)}일 <span class="wk">(${WD[dow(ds)]})</span>${holi(ds)?` <span class="hol-tag">${esc(holi(ds))}</span>`:""}`;
@@ -288,7 +288,6 @@ function openDay(ds){selDay=ds;
     sec("시공",by("i"),x=>{const wd=workDays(x.j),k=wd.indexOf(ds)+1;
       const cr=crewOn(x.j,ds);
       return`<li><i class="dot k ${kc(x.j)}"></i><div>${nm(x.j)}${place(x.j)}<div class="dmeta">${cr.length?`시공자 ${cr.map(esc).join(", ")}`:`<span class="tag late">시공자 미배정</span>`}<span class="hint">${wd.length>1?`작업 ${wd.length}일 중 ${k}일째`:"하루 작업"}</span></div>${crewAs?"":`<button class="btn ghost sm cp-msg" type="button" data-msg="${esc(x.j.id)}">시공자 문자 복사</button>${clOf(x.j.id)?` <button class="btn ghost sm cp-msg" type="button" data-clmsg="${esc(x.j.id)}">체크리스트 문자 복사</button>`:""}`}</div></li>`})+
-    sec("실측",by("m"),x=>`<li><i class="dot" style="background:var(--c-measure)"></i><div>${nm(x.j)}${place(x.j)}<div class="dmeta">${x.j.m.time?`<b class="d">${x.j.m.time}</b>`:`<span class="hint">시간 미정</span>`}${x.j.m.done?`<span class="tag ok">실측 완료</span>`:`<span class="tag wait">실측 예정</span>`}</div></div></li>`)+
     sec("AS",by("a"),x=>`<li><i class="dot" style="background:var(--c-as)"></i><div>${nm(x.j)}${place(x.j)}<div class="dmeta">담당 ${esc(x.a.crew||"미정")}${x.a.note?` · ${esc(x.a.note)}`:""}${x.a.done?` <span class="tag ok">완료</span>`:""}</div></div></li>`)+
     sec("마감 추가 투입",by("x"),x=>`<li><i class="dot ring ${kc(x.j)}"></i><div>${nm(x.j)}${place(x.j)}<div class="dmeta">추가 ${+x.x.people}명${x.x.note?` · ${esc(x.x.note)}`:""}</div></div></li>`)
   )||`<p class="sub" style="margin:0">이날은 잡힌 일정이 없어요.</p>`;
