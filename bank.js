@@ -74,15 +74,16 @@ function nameHit(t,name){const n=bnNorm(name),w=bnNorm(txWho(t));if(n.length<2)r
 const custName=j=>String(j.name||"").replace(/\s*고객\s*$/,"").trim();
 const ruleKey=t=>bnNorm(txWho(t)).slice(0,40);
 const ruleOf=t=>{const k=ruleKey(t);return k.length>=2?bankRules.find(r=>r.k===k)||null:null;};
-const BANK_CAT=[["차량·유류",/주유|오일|에너지|칼텍스|s-?oil|충전소|하이패스|도로공사|주차|카센터|타이어|정비/i],
+/* 식대·주유·소모품은 2026-12-22부터 잡비(app.js JAP_CATS)로 제안. 회사 지출에는 고정비만 */
+const BANK_CAT=[["잡비·주유·주차",/주유|오일|에너지|칼텍스|s-?oil|충전소|하이패스|도로공사|주차|톨게이트|통행료/i],["차량·유류",/카센터|타이어|정비|자동차보험|캐피탈/i],
   ["통신·사무",/^kt|kt$|skt|sk텔레콤|lgu|유플러스|통신|인터넷요금|휴대폰|모바일/i],
   ["세금·공과금",/국세|지방세|부가세|세무서|구청|시청|한전|한국전력|전기요금|수도|가스|관리비|과태료|자동차세/],
   ["급여·4대보험",/국민연금|건강보험|고용보험|산재|근로복지|4대보험|급여|월급|상여/],
   ["임대료",/월세|임대|임차/],["광고·홍보",/네이버|광고|오늘의집|숨고|인스타|페이스북|구글|당근|블로그/i],
   /* 자재·외주 매입 (app.js BUY_EXP): 현장마다 안 나누고 회사 지출로 적는 매입. 결산에서는 매입으로 셈 */
   ["자재·외주 매입",/목재|합판|보드|자재|도장|하드웨어|블룸|blum|헤펠레|hafele|유리|상판|필름|몰딩|엣지|건재|가구|인테리어|용달|화물/i],
-  ["소모품",/다이소|쿠팡|철물|오피스|문구/],["공구·장비",/공구|장비|렌탈|리스/],
-  ["식대·복리후생",/식당|식사|편의점|커피|카페|스타벅스|배달|요기요|김밥|마트/],["수수료·기타",/수수료|보험/]];
+  ["공구·장비",/공구|장비|렌탈|리스/],["잡비·소모품",/다이소|쿠팡|철물|오피스|문구/],
+  ["잡비·식대",/식당|식사|편의점|커피|카페|스타벅스|배달|요기요|김밥|마트/],["잡비·택배·퀵",/택배|퀵|우체국/],["수수료·기타",/수수료|보험/]];
 const guessCat=t=>{const s=[t.r1,t.r2,t.r3,t.r4,t.memo].join(" ");const c=BANK_CAT.find(([,re])=>re.test(s));return c?c[0]:"";};
 
 /* 한 번 그릴 때 한 번만 모으는 후보: 안 받은 입금, 안 준 거래처 매입, 지급 전 시공자 정산(이번 달 포함 3달) */
@@ -135,7 +136,7 @@ function sugText(s){if(!s)return"";
   if(s.t==="pay")return`<b>고객 입금</b> ${esc(payLbl(s.o))}`;
   if(s.t==="cost")return s.rows.length?`<b>거래처 지급</b> ${esc(s.v)} · ${s.rows.length>1?`${s.rows.length}건 `:""}${s.rows.map(o=>esc(o.j.name)).filter((v,i,a)=>a.indexOf(v)===i).join(", ")}`:`<b>거래처 지급</b> ${esc(s.v)} (줄 고르기)`;
   if(s.t==="wage")return`<b>시공자 정산 지급</b> ${esc(s.w.n)} ${s.w.m}월 ${won(s.w.total)}`;
-  if(s.t==="exp")return`<b>회사 지출</b> ${esc(s.cat)}`;
+  if(s.t==="exp")return isJap(s)?`<b>잡비</b> ${esc(japName(s.cat))}`:`<b>회사 지출</b> ${esc(s.cat)}`;
   return`<b>건너뛰기</b>${s.note?` ${esc(s.note)}`:""}`;}
 
 /* ---------- 처리 · 되돌리기 ---------- */
@@ -159,10 +160,10 @@ async function bankApply(t,a){
   const fail=async(m)=>{await bankRelease(t);return m;};
   if(a.t==="skip"){const e=await bankClaim(t,"skip",{t:"skip",l:`건너뜀${a.why?` · ${a.why}`:""}`},a.why);if(e)return e;if(a.rem)await bankRemember(t,{t:"skip"});return"";}
   if(a.t==="exp"){const id=bnId(),note=a.note||txWho(t);
-    const e=await bankClaim(t,"done",{t:"exp",id,l:`회사 지출 · ${a.cat}`},note);if(e)return e;
+    const e=await bankClaim(t,"done",{t:"exp",id,l:`${isJap(a)?"잡비":"회사 지출"} · ${isJap(a)?japName(a.cat):a.cat}`},note);if(e)return e;
     const row={id,day:t.day,cat:a.cat,amount:t.amount,note,repeat:false,until:"",bank_id:t.id};
     const {error}=await sb.from("expenses").insert(row);
-    if(error)return fail("회사 지출에 넣지 못했어요. 다시 눌러 주세요.");
+    if(error)return fail(`${isJap(a)?"잡비":"회사 지출"}에 넣지 못했어요. 다시 눌러 주세요.`);
     expenses=expenses.filter(x=>x.id!==id);expenses.push(normExp(row));if(a.rem)await bankRemember(t,{t:"exp",cat:a.cat});return"";}
   if(a.t==="pay"){const j=jobs.find(x=>x.id===a.jid);if(!j)return"현장을 찾지 못했어요.";const m0=moneyOf(j.id);
     const amt=a.idx.map(i=>m0.pays[i]?m0.pays[i].amount:0),lbl=a.idx.map(i=>m0.pays[i]?m0.pays[i].label:"").join("·");
@@ -256,11 +257,11 @@ function bankConnHtml(){const S=bankSt,st=bankState||{};
   return`<details class="bk-conn${bad?" bad":""}" ${bad||bankMsg?"open":""}><summary><b>통장 연결</b>${test} <span class="hint">${P.map((p,i)=>`${esc(C[i].name)} ${p.sum}`).join(" · ")} · ${last}</span><span class="bk-more">설정</span></summary>
     ${sec}${lastErr}${cfgBad}${hint}<div class="bk-btns">${get}</div></details>`;}
 function bankPickHtml(t,s,C){
-  const kinds=t.dir==="in"?[["pay","고객 입금"],["skip","건너뛰기"]]:[["exp","회사 지출"],["cost","거래처 지급"],["wage","시공자 정산 지급"],["newcost","현장 매입 새로"],["skip","건너뛰기"]];
+  const kinds=t.dir==="in"?[["pay","고객 입금"],["skip","건너뛰기"]]:[["exp","회사 지출 · 잡비"],["cost","거래처 지급"],["wage","시공자 정산 지급"],["newcost","현장 매입 새로"],["skip","건너뛰기"]];
   const has=v=>kinds.some(x=>x[0]===v),k=has(bankKind)?bankKind:s&&has(s.t)?s.t:kinds[0][0];
   let body="";const who=esc(txWho(t));
   if(k==="exp"){const cat=s&&s.t==="exp"?s.cat:guessCat(t)||EXP_CATS[EXP_CATS.length-1];
-    body=`<div class="bk-grid"><label>항목<select data-bkf="cat">${EXP_CATS.map(c=>`<option ${c===cat?"selected":""}>${esc(c)}</option>`).join("")}</select></label><label class="note">메모<input data-bkf="note" value="${who}"></label></div>
+    body=`<div class="bk-grid"><label>항목<select data-bkf="cat">${EXP_PICK.concat(EXP_PICK.includes(cat)?[]:[cat]).map(c=>`<option ${c===cat?"selected":""}>${esc(c)}</option>`).join("")}</select></label><label class="note">메모<input data-bkf="note" value="${who}"></label></div>
       ${ruleKey(t).length>=2?`<label class="check"><input type="checkbox" data-bkf="rem" checked>다음에도 '${who}'은(는) 이 항목으로</label>`:""}`;}
   else if(k==="skip")body=`<div class="bk-grid"><label class="note">이유 <small class="hint">(예: 내 계좌로 옮김, 개인 돈)</small><input data-bkf="why" value="${s&&s.t==="skip"?esc(s.note||""):""}"></label></div>
       ${ruleKey(t).length>=2?`<label class="check"><input type="checkbox" data-bkf="rem" ${s&&s.t==="skip"&&s.why==="기억한 이름"?"checked":""}>다음에도 '${who}'은(는) 건너뛰기</label>`:""}`;
@@ -320,7 +321,7 @@ function renderBank(){if(!isAdmin||!$("view-bank")||$("view-bank").hidden)return
       <div class="bk-who"><b>${esc(txWho(t))||"(내용 없음)"}</b>${more?` <span class="hint">${more}</span>`:""}</div>${act}</li>`;}).join("")+(list.length>300?`<li class="hint">위에서 300건만 보여요. 달이나 계좌를 골라 주세요.</li>`:"")
     :`<li class="none">${bankTx.length?bankF==="new"?"확인할 거래가 없어요. 다 정리됐어요.":"이 조건에 맞는 거래가 없어요.":bankPop()?"아직 가져온 거래가 없어요. 통장 연결을 마치면 매시간 저절로 들어와요.":"아직 들어온 거래가 없어요. 휴대폰 은행 알림을 연결하거나 은행 엑셀을 올려 주세요."}</li>`;
   $("bkRuleN").textContent=bankRules.length?`${bankRules.length}개`:"없음";
-  $("bkRules").innerHTML=bankRules.length?bankRules.map(r=>`<li><span>${esc(r.name)}</span><span class="hint">${r.t==="skip"?"건너뛰기":`회사 지출 · ${esc(r.cat)}`}</span><button class="linkish" type="button" data-bkforget="${esc(r.k)}">지우기</button></li>`).join("")
+  $("bkRules").innerHTML=bankRules.length?bankRules.map(r=>`<li><span>${esc(r.name)}</span><span class="hint">${r.t==="skip"?"건너뛰기":isJap(r)?`잡비 · ${esc(japName(r.cat))}`:`회사 지출 · ${esc(r.cat)}`}</span><button class="linkish" type="button" data-bkforget="${esc(r.k)}">지우기</button></li>`).join("")
     :`<li class="hint">회사 지출이나 건너뛰기로 처리할 때 '다음에도'를 체크하면 여기 쌓여요.</li>`;}
 /* 처리 화면에서 고른 값 읽기 */
 function bankPickRead(t,k,box){const v=f=>{const el=box.querySelector(`[data-bkf="${f}"]`);return el?(el.type==="checkbox"?el.checked:el.value):"";};

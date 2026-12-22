@@ -804,54 +804,63 @@ async function loadWage(){if(!isAdmin)return;
   if(pay08&&!error&&!wageChan)wageChan=sb.channel("nest-pay").on("postgres_changes",{event:"*",schema:"public",table:"crew_pay"},()=>loadWage().then(render)).subscribe();}
 
 /* 결산 (관리자). 매출 = 계약금액(부가세 별도 계약은 부가세 뺀 금액), 매입 = 현장 원가(자재·외주 등) + 회사 지출에 '자재·외주 매입'으로 적은 돈,
-   시공비 = 인건비, 지출 = 그 밖의 회사 비용.
+   시공비 = 인건비, 회사 지출 = 임대료·급여 같은 고정비, 잡비 = 식대·주유 같은 자잘한 비용(2026-12-22 회사 지출에서 나눔).
    현장 매출·매입의 기준 달 = 시공 시작한 달(없으면 계약일), 지출은 쓴 날의 달. 매달 반복 지출은 시작한 달부터 이번 달까지(끝나는 달이 있으면 거기까지) */
 let salesY=now.getFullYear(),salesM=0,expenses=[],pay09=true,expChan=null,expEdit=null;
 /* 자재·외주 매입: 현장마다 안 나누고 '매입' 탭에 한 달에 한 번 적는 매입(expenses 표, 이 항목으로). 손익에서는 지출이 아니라 매입으로 셈.
    회사 지출 탭에는 이 항목이 안 나오고(EXP_ETC), 매입 탭이 이 항목만 다룸 */
 const BUY_EXP="자재·외주 매입";
-const EXP_CATS=[BUY_EXP,"임대료","차량·유류","공구·장비","소모품","식대·복리후생","광고·홍보","급여·4대보험","세금·공과금","통신·사무","수수료·기타"];
+/* 잡비: 달마다 카드·통장 엑셀을 올려서 고른 식대·주유 등. expenses 표에 cat = '잡비·식대'처럼 저장(SQL 필요 없음). 잡비 탭만 다룸 */
+const JAP_CATS=["잡비·식대","잡비·주유·주차","잡비·소모품","잡비·택배·퀵","잡비·기타"];
+const isJap=x=>JAP_CATS.includes(x.cat),japName=c=>String(c||"").replace(/^잡비·/,"");
+/* 회사 지출(고정비)에서 새로 고르는 항목. 소모품 · 식대·복리후생은 잡비로 옮겨서 새로는 안 고르지만, 예전에 적은 줄은 그대로 회사 지출에 남음 */
+const EXP_FIX=["임대료","급여·4대보험","세금·공과금","통신·사무","차량·유류","공구·장비","광고·홍보","수수료·기타"],EXP_OLD=["소모품","식대·복리후생"];
+const EXP_CATS=[BUY_EXP,...EXP_FIX,...EXP_OLD,...JAP_CATS];
+/* 통장 내역에서 고르는 항목: 예전 항목은 빼고 */
+const EXP_PICK=[BUY_EXP,...EXP_FIX,...JAP_CATS];
 const jobMonth=j=>(j.i.start||moneyOf(j.id).contract.date||"").slice(0,7);
 const bar=(v,max,cls="")=>!v?"":`<span class="bar ${cls}"><i style="width:${max>0?Math.max(0,Math.min(100,v/max*100)):0}%"></i></span>`;
 const curYM=()=>TODAY.slice(0,7);
 const expIn=(x,ym)=>x.repeat?x.day.slice(0,7)<=ym&&ym<=curYM()&&(!x.until||ym<=x.until):x.day.slice(0,7)===ym;
-/* only: "buy" = 자재·외주 매입만, "etc" = 그 밖의 지출만, 없으면 전부 */
-const expSum=(yms,only)=>expenses.reduce((a,x)=>only&&(x.cat===BUY_EXP)!==(only==="buy")?a:a+x.amount*yms.filter(m=>expIn(x,m)).length,0);
+/* only: "buy" = 자재·외주 매입만, "jap" = 잡비만, "etc" = 회사 지출(고정비)만, 없으면 전부 */
+const expKind=x=>x.cat===BUY_EXP?"buy":isJap(x)?"jap":"etc";
+const expSum=(yms,only)=>expenses.reduce((a,x)=>only&&expKind(x)!==only?a:a+x.amount*yms.filter(m=>expIn(x,m)).length,0);
 const yearMonths=y=>[...Array(12)].map((_,k)=>`${y}-${pad(k+1)}`);
-const EXP_ETC=EXP_CATS.filter(c=>c!==BUY_EXP);
-const normExp=r=>({id:r.id,day:String(r.day||"").slice(0,10),cat:r.cat||EXP_CATS[EXP_CATS.length-1],amount:+r.amount||0,note:r.note||"",repeat:!!r.repeat,until:r.until||"",...(r.bank_id?{bank_id:String(r.bank_id)}:{})});
+const EXP_ETC=[...EXP_FIX,...EXP_OLD];
+const normExp=r=>({id:r.id,day:String(r.day||"").slice(0,10),cat:r.cat||"수수료·기타",amount:+r.amount||0,note:r.note||"",repeat:!!r.repeat,until:r.until||"",...(r.bank_id?{bank_id:String(r.bank_id)}:{})});
 function renderSales(){
   const counted=jobs.filter(j=>moneyOf(j.id).contract.amount>0||jobCosts(j).length>0);
   const years=[...new Set([now.getFullYear(),...counted.map(j=>+jobMonth(j).slice(0,4)).filter(Boolean),...expenses.map(x=>+x.day.slice(0,4)).filter(Boolean)])].sort((a,b)=>b-a);
   if(!years.includes(salesY))salesY=years[0];
-  ["sa","ex","rv","by"].forEach(k=>{$(k+"-y").innerHTML=years.map(y=>`<option value="${y}" ${y===salesY?"selected":""}>${y}년</option>`).join("");if($(k+"-m"))$(k+"-m").value=String(salesM);});
+  ["sa","ex","rv","by","lb","jp"].forEach(k=>{$(k+"-y").innerHTML=years.map(y=>`<option value="${y}" ${y===salesY?"selected":""}>${y}년</option>`).join("");if($(k+"-m"))$(k+"-m").value=String(salesM);});
   const yms=salesM?[`${salesY}-${pad(salesM)}`]:yearMonths(salesY),inPer=j=>yms.includes(jobMonth(j));
   const sel=counted.filter(inPer),undated=counted.filter(j=>!jobMonth(j)).length;
   const rev=a=>a.reduce((s,j)=>s+moneyOf(j.id).contract.amount,0),buy=a=>a.reduce((s,j)=>s+jobBuy(j),0),lab=a=>a.reduce((s,j)=>s+jobLabor(j),0);
   const cashIn=list=>jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&list.includes((p.paidOn||"").slice(0,7))).reduce((a,p)=>a+p.amount,0),0);
-  const EB=expSum(yms,"buy"),R=rev(sel),B=buy(sel)+EB,L=lab(sel),C=B+L,E=expSum(yms,"etc"),P=R-C-E;
+  const EB=expSum(yms,"buy"),R=rev(sel),B=buy(sel)+EB,L=lab(sel),C=B+L,E=expSum(yms,"etc"),J=expSum(yms,"jap"),P=R-C-E-J;
   const ofR=(v,t="")=>R?`<small class="ofr">매출의 <em>${pct(v,R)}</em>${t}</small>`:"";
   $("saTiles").innerHTML=`<div class="tile"><small>매출</small><b>${won(R)}</b><small>현장 ${sel.length}곳 · 부가세 뺀 금액</small></div><div class="tile"><small>매입</small><b>${won(B)}</b>${ofR(B)}<small>${EB?`매입 탭에 적은 ${won(EB)} 포함`:"자재·외주·운반"} · <button class="linkish" type="button" data-tab="buy">매입 보기</button></small></div>
-    <div class="tile"><small>시공비</small><b>${won(L)}</b>${ofR(L)}<small>시공·추가 투입 인건비</small></div>
-    <div class="tile"><small>지출 (회사 비용)</small><b>${won(E)}</b>${ofR(E)}<small><button class="linkish" type="button" data-tab="exp">지출 내역 보기</button></small></div><div class="tile ${P<0?"bad":""}"><small>순이익</small><b>${won(P)}</b>${ofR(P," (이익률)")}</div>
+    <div class="tile"><small>시공비</small><b>${won(L)}</b>${ofR(L)}<small>시공·추가 투입 인건비 · <button class="linkish" type="button" data-tab="lab">시공비 보기</button></small></div>
+    <div class="tile"><small>회사 지출 (고정비)</small><b>${won(E)}</b>${ofR(E)}<small><button class="linkish" type="button" data-tab="exp">회사 지출 보기</button></small></div>
+    <div class="tile"><small>잡비</small><b>${won(J)}</b>${ofR(J)}<small><button class="linkish" type="button" data-tab="jap">잡비 보기</button></small></div><div class="tile ${P<0?"bad":""}"><small>순이익</small><b>${won(P)}</b>${ofR(P," (이익률)")}</div>
     <div class="tile"><small>실제 들어온 돈 (입금)</small><b>${won(cashIn(yms))}</b></div>`;
   $("saMix").hidden=!R;
-  if(R){const parts=[["b","매입",B],["l","시공비",L],["e","지출",E],["p","순이익",Math.max(P,0)]],tot=Math.max(R,C+E);
+  if(R){const parts=[["b","매입",B],["l","시공비",L],["e","회사 지출",E],["j","잡비",J],["p","순이익",Math.max(P,0)]],tot=Math.max(R,C+E+J);
     $("saMix").innerHTML=`<div class="mix-h"><small>매출 대비 비율 (매출 ${won(R)} = 100%)</small></div>
-      <div class="mixbar" role="img" aria-label="매입 ${pct(B,R)}, 시공비 ${pct(L,R)}, 지출 ${pct(E,R)}, 순이익 ${pct(P,R)}">${parts.filter(x=>x[2]>0).map(x=>`<i class="mx-${x[0]}" style="width:${x[2]/tot*100}%"></i>`).join("")}</div>
-      <div class="mix-l">${[["b","매입",B],["l","시공비",L],["e","지출",E],["p","순이익",P]].map(x=>`<span class="${x[0]==="p"&&P<0?"neg":""}"><i class="dot mx-${x[0]}"></i>${x[1]} <b>${pct(x[2],R)}</b></span>`).join("")}</div>
+      <div class="mixbar" role="img" aria-label="매입 ${pct(B,R)}, 시공비 ${pct(L,R)}, 회사 지출 ${pct(E,R)}, 잡비 ${pct(J,R)}, 순이익 ${pct(P,R)}">${parts.filter(x=>x[2]>0).map(x=>`<i class="mx-${x[0]}" style="width:${x[2]/tot*100}%"></i>`).join("")}</div>
+      <div class="mix-l">${[["b","매입",B],["l","시공비",L],["e","회사 지출",E],["j","잡비",J],["p","순이익",P]].map(x=>`<span class="${x[0]==="p"&&P<0?"neg":""}"><i class="dot mx-${x[0]}"></i>${x[1]} <b>${pct(x[2],R)}</b></span>`).join("")}</div>
       ${P<0?`<small class="neg">비용이 매출보다 ${won(-P)} 많아요.</small>`:""}`;}
   $("saYearsBox").hidden=!!salesM;$("saMonthsBox").hidden=!!salesM;
   const pc=(v,r)=>r&&v?`<small class="pc">${pct(v,r)}</small>`:"";
-  const row=(label,attr,n,r,b,l,e,max)=>{const c=b+l,p=r-c-e,any=r||c||e;
-    return`<tr ${attr} tabindex="0" class="${any?"":"zero"}"><td class="job"><b>${label}</b>${n?`<small class="m-only">${n}곳</small>`:""}</td><td class="num d-only">${n||""}</td><td class="num" data-l="매출">${r?won(r):"—"}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${l?won(l):"—"}${pc(l,r)}</td><td class="num" data-l="지출">${e?won(e):"—"}${pc(e,r)}</td><td class="num ${p<0?"neg":""}" data-l="순이익">${any?won(p):"—"}${pc(p,r)}</td><td class="barcell">${bar(r,max)}${bar(c+e,max,"cost")}</td></tr>`;};
+  const row=(label,attr,n,r,b,l,e,jp,max)=>{const c=b+l,p=r-c-e-jp,any=r||c||e||jp;
+    return`<tr ${attr} tabindex="0" class="${any?"":"zero"}"><td class="job"><b>${label}</b>${n?`<small class="m-only">${n}곳</small>`:""}</td><td class="num d-only">${n||""}</td><td class="num" data-l="매출">${r?won(r):"—"}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${l?won(l):"—"}${pc(l,r)}</td><td class="num" data-l="회사 지출">${e?won(e):"—"}${pc(e,r)}</td><td class="num" data-l="잡비">${jp?won(jp):"—"}${pc(jp,r)}</td><td class="num ${p<0?"neg":""}" data-l="순이익">${any?won(p):"—"}${pc(p,r)}</td><td class="barcell">${bar(r,max)}${bar(c+e+jp,max,"cost")}</td></tr>`;};
   if(!salesM){
-    const ys=[...years].sort((a,b)=>a-b).map(y=>{const ym=yearMonths(y),js=counted.filter(j=>ym.includes(jobMonth(j)));return{y,n:js.length,r:rev(js),b:buy(js)+expSum(ym,"buy"),l:lab(js),e:expSum(ym,"etc")};});
-    const ymax=Math.max(1,...ys.map(x=>Math.max(x.r,x.b+x.l+x.e)));
-    $("saYears").innerHTML=ys.map(x=>row(`${x.y}년`,`data-year="${x.y}"`,x.n,x.r,x.b,x.l,x.e,ymax)).join("");
-    const months=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{k:k+1,n:js.length,r:rev(js),b:buy(js)+expSum([ym],"buy"),l:lab(js),e:expSum([ym],"etc")};});
-    const max=Math.max(1,...months.map(x=>Math.max(x.r,x.b+x.l+x.e)));
-    $("saMonths").innerHTML=months.map(x=>row(`${x.k}월`,`data-month="${x.k}"`,x.n,x.r,x.b,x.l,x.e,max)).join("");}
+    const ys=[...years].sort((a,b)=>a-b).map(y=>{const ym=yearMonths(y),js=counted.filter(j=>ym.includes(jobMonth(j)));return{y,n:js.length,r:rev(js),b:buy(js)+expSum(ym,"buy"),l:lab(js),e:expSum(ym,"etc"),j:expSum(ym,"jap")};});
+    const ymax=Math.max(1,...ys.map(x=>Math.max(x.r,x.b+x.l+x.e+x.j)));
+    $("saYears").innerHTML=ys.map(x=>row(`${x.y}년`,`data-year="${x.y}"`,x.n,x.r,x.b,x.l,x.e,x.j,ymax)).join("");
+    const months=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{k:k+1,n:js.length,r:rev(js),b:buy(js)+expSum([ym],"buy"),l:lab(js),e:expSum([ym],"etc"),j:expSum([ym],"jap")};});
+    const max=Math.max(1,...months.map(x=>Math.max(x.r,x.b+x.l+x.e+x.j)));
+    $("saMonths").innerHTML=months.map(x=>row(`${x.k}월`,`data-month="${x.k}"`,x.n,x.r,x.b,x.l,x.e,x.j,max)).join("");}
   $("saJobs").innerHTML=sel.length?[...sel].sort((a,b)=>jobMonth(a).localeCompare(jobMonth(b))).map(j=>{const m=moneyOf(j.id),r=m.contract.amount,b=jobBuy(j),l=jobLabor(j),c=b+l,auto=autoCosts(j,m).length;
     return`<tr data-j="${esc(j.id)}" tabindex="0"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small><small class="m-only">${sub(j)?" · ":""}${+jobMonth(j).slice(5)}월 기준</small></td><td class="d-only"><span class="d">${+jobMonth(j).slice(5)}월</span></td><td class="num" data-l="매출">${won(r)}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${won(l)}${auto?` <span class="tag wait" title="시공 인건비를 일정 × 일당으로 자동 계산">자동</span>`:!l?` <span class="tag wait">미입력</span>`:""}${pc(l,r)}</td><td class="num ${r-c<0?"neg":""}" data-l="현장 이익">${won(r-c)}${pc(r-c,r)}</td></tr>`}).join("")
     :`<tr><td colspan="6" class="hint">이 기간에 계약금액이나 매입·시공비를 넣은 현장이 없어요.</td></tr>`;
@@ -859,24 +868,27 @@ function renderSales(){
   const catRows=(list,tot,head)=>list.length?`<tr class="grp"><td><b>${head}</b></td><td class="num"><b>${won(tot)}</b></td><td class="num">${pct(tot,R)}</td><td class="barcell">${bar(tot,R)}</td></tr>`+list.map(x=>`<tr><td>${esc(x.c)}</td><td class="num">${won(x.v)}</td><td class="num">${pct(x.v,R)}</td><td class="barcell">${bar(x.v,R,"cost")}</td></tr>`).join(""):"";
   $("saCosts").innerHTML=cats.length?catRows(cats.filter(x=>!LABOR_CATS.includes(x.c)),B,"매입")+catRows(cats.filter(x=>LABOR_CATS.includes(x.c)),L,"시공비")
     :`<tr><td colspan="4" class="hint">매입·시공비 기록이 없어요.</td></tr>`;
-  renderExpenses(yms,E);renderRev(sel,R);renderBuy(counted);
-  $("saNote").textContent=`매입·시공비·지출·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 매입 탭에 한 달에 한 번 적은 돈), 시공비는 시공 인건비와 추가 투입 인건비예요. 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 지출은 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
+  renderExpenses(yms,E);renderRev(sel,R);renderBuy(counted);renderLab(counted,sel,yms,R);renderJap(yms,J,R);
+  $("saNote").textContent=`매입·시공비·회사 지출·잡비·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 매입 탭에 한 달에 한 번 적은 돈), 시공비는 시공 인건비와 추가 투입 인건비예요. 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 회사 지출은 임대료·급여 같은 고정비이고, 잡비는 잡비 탭에서 카드·통장 엑셀로 골라 넣은 식대·주유 같은 비용이에요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 회사 지출·잡비는 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
 }
 function renderExpenses(yms,E){
   $("exUpdate").hidden=pay09;$("exBody").hidden=!pay09;$("exFilt").hidden=!pay09;if(!pay09)return;
-  const list=expenses.filter(x=>x.cat!==BUY_EXP).map(x=>({x,n:yms.filter(m=>expIn(x,m)).length})).filter(o=>o.n).sort((a,b)=>b.x.day.localeCompare(a.x.day));
-  const monthly=expenses.filter(x=>x.cat!==BUY_EXP&&x.repeat&&expIn(x,curYM())).reduce((a,x)=>a+x.amount,0);
-  $("exTiles").innerHTML=`<div class="tile"><small>지출 합계 (${salesM?`${salesY}년 ${salesM}월`:`${salesY}년`})</small><b>${won(E)}</b><small>${list.length}건 · 자재·외주 매입은 <button class="linkish" type="button" data-tab="buy">매입</button>에</small></div>
-    <div class="tile"><small>매달 나가는 돈 (이번 달 기준)</small><b>${won(monthly)}</b><small>임대료처럼 매달 체크한 지출</small></div>`;
+  const list=expenses.filter(x=>expKind(x)==="etc").map(x=>({x,n:yms.filter(m=>expIn(x,m)).length})).filter(o=>o.n).sort((a,b)=>b.x.day.localeCompare(a.x.day));
+  const monthly=expenses.filter(x=>expKind(x)==="etc"&&x.repeat&&expIn(x,curYM())).reduce((a,x)=>a+x.amount,0);
+  $("exTiles").innerHTML=`<div class="tile"><small>회사 지출 합계 (${salesM?`${salesY}년 ${salesM}월`:`${salesY}년`})</small><b>${won(E)}</b><small>${list.length}건 · 식대·주유 같은 건 <button class="linkish" type="button" data-tab="jap">잡비</button>에</small></div>
+    <div class="tile"><small>매달 나가는 고정비 (이번 달 기준)</small><b>${won(monthly)}</b><small>임대료처럼 매달 체크한 지출</small></div>`;
   const cats=EXP_ETC.map(c=>({c,v:list.filter(o=>o.x.cat===c).reduce((a,o)=>a+o.x.amount*o.n,0)})).filter(o=>o.v);
   $("exCats").innerHTML=cats.length?cats.map(o=>`<tr><td>${esc(o.c)}</td><td class="num">${won(o.v)}</td><td class="num">${pct(o.v,E)}</td><td class="barcell">${bar(o.v,E,"cost")}</td></tr>`).join("")
     :`<tr><td colspan="4" class="hint">이 기간에 적은 지출이 없어요.</td></tr>`;
   $("exList").innerHTML=list.length?list.map(({x,n})=>`<tr data-ex="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(x.cat)}</td><td class="num push">${won(x.amount*n)}${n>1?` <small class="hint">${won(x.amount)} × ${n}달</small>`:""}</td>
     <td class="full">${x.repeat?`<span class="tag soon">매달${x.until?` · ~${+x.until.slice(5)}월`:""}</span> `:""}${x.bank_id?`<span class="tag wait">통장</span> `:""}${esc(x.note)}</td></tr>`).join("")
     :`<tr><td colspan="4" class="hint">이 기간에 적은 지출이 없어요. 아래에서 추가해 주세요.</td></tr>`;}
-function fillExpForm(x){if(x&&x.cat===BUY_EXP){buyYm=x.day.slice(0,7);tab("buy");renderSales();return;}expEdit=x?x.id:null;
-  $("ex-day").value=x?x.day:TODAY;$("ex-cat").value=x?x.cat:EXP_ETC[0];$("ex-amt").value=x?comma(x.amount):"";$("ex-note").value=x?x.note:"";
-  $("ex-rep").checked=!!(x&&x.repeat);$("ex-until").value=x?x.until:"";$("ex-untilBox").hidden=!$("ex-rep").checked;
+function fillExpForm(x){if(x&&x.cat===BUY_EXP){buyYm=x.day.slice(0,7);tab("buy");renderSales();return;}
+  if(x&&isJap(x)){tab("jap");fillJapForm(x);return;}expEdit=x?x.id:null;
+  /* 새로 적을 때는 고정비 항목만. 예전 항목(소모품 등)으로 적은 줄을 고칠 때만 그 항목도 보여 줌 */
+  $("ex-cat").innerHTML=EXP_FIX.concat(x&&!EXP_FIX.includes(x.cat)?[x.cat]:[]).map(c=>`<option>${esc(c)}</option>`).join("");
+  $("ex-day").value=x?x.day:TODAY;$("ex-cat").value=x?x.cat:EXP_FIX[0];$("ex-amt").value=x?comma(x.amount):"";$("ex-note").value=x?x.note:"";
+  $("ex-rep").checked=x?!!x.repeat:true;$("ex-until").value=x?x.until:"";$("ex-untilBox").hidden=!$("ex-rep").checked;
   $("ex-save").textContent=x?"고치기":"지출 추가";$("ex-formTitle").textContent=x?"지출 고치기":"지출 적기";$("ex-del").hidden=!x;$("ex-cancel").hidden=!x;$("ex-err").hidden=true;}
 async function saveExp(){const row={day:$("ex-day").value,cat:$("ex-cat").value,amount:toNum($("ex-amt").value),note:$("ex-note").value.trim(),repeat:$("ex-rep").checked,until:$("ex-rep").checked?$("ex-until").value:""};
   const err=t=>{$("ex-err").textContent=t;$("ex-err").hidden=false;};
@@ -896,15 +908,213 @@ async function loadExpenses(){if(!isAdmin){expenses=[];return;}
   const {data,error}=await sb.from("expenses").select("*").order("day");
   pay09=!(error&&/expenses|42P01|PGRST20/i.test(`${error.code} ${error.message}`));
   if(!error)expenses=(data||[]).map(normExp).filter(x=>x.day);
-  if(pay09&&!error&&!expChan)expChan=sb.channel("nest-exp").on("postgres_changes",{event:"*",schema:"public",table:"expenses"},()=>loadExpenses().then(()=>{if(isAdmin)renderSales();})).subscribe();}
-$("ex-cat").innerHTML=EXP_ETC.map(c=>`<option>${esc(c)}</option>`).join("");
+  if(pay09&&!error&&!expChan)expChan=sb.channel("nest-exp").on("postgres_changes",{event:"*",schema:"public",table:"expenses"},()=>{/* 잡비 엑셀처럼 여러 줄을 한 번에 넣으면 줄마다 알림이 와서, 잠깐 모았다가 한 번만 다시 읽음 */
+    clearTimeout(expReT);expReT=setTimeout(()=>loadExpenses().then(()=>{if(isAdmin)renderSales();}),700);}).subscribe();}
+let expReT=null;
 $("ex-rep").onchange=e=>{$("ex-untilBox").hidden=!e.target.checked;};
 $("ex-save").onclick=saveExp;$("ex-del").onclick=delExp;$("ex-cancel").onclick=()=>fillExpForm(null);
 fillExpForm(null);
 document.addEventListener("click",e=>{const r=e.target.closest("[data-ex]");if(!r)return;const x=expenses.find(o=>o.id===r.dataset.ex);if(x){fillExpForm(x);$("ex-form").scrollIntoView({behavior:"smooth",block:"center"});}});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-year]");if(r){salesY=+r.dataset.year;salesM=0;renderSales();}});
-["sa","ex","rv","by"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};if($(k+"-m"))$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
+["sa","ex","rv","by","lb","jp"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};if($(k+"-m"))$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-month]");if(r){salesM=+r.dataset.month;renderSales();}});
+
+/* 03 매출 · 매입 › 시공비 (2026-12-22): 시공 인건비 + 추가 투입 인건비. 현장에 직접 적은 것, 없으면 일정 × 일당 자동(autoCosts).
+   기간 · 기준 달(시공 시작한 달)은 손익과 같아서 합계가 손익의 시공비와 같음. 아래 시공자별은 일한 날 기준(시공자 정산과 같은 돈) */
+const labOf=j=>{const c=jobCosts(j).filter(isLabor),s=k=>c.filter(x=>x.cat===k).reduce((a,x)=>a+x.amount,0);
+  return{crew:s("시공 인건비"),extra:s("추가 투입 인건비"),auto:c.some(x=>x.auto),ac:c.some(x=>x.auto&&x.cat==="시공 인건비"),ax:c.some(x=>x.auto&&x.cat==="추가 투입 인건비")};};
+function renderLab(counted,sel,yms,R){
+  const per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`,amt=j=>moneyOf(j.id).contract.amount;
+  const rows=sel.map(j=>{const o=labOf(j);return{j,...o,t:o.crew+o.extra,r:amt(j)};});
+  const L=rows.reduce((a,o)=>a+o.t,0),LC=rows.reduce((a,o)=>a+o.crew,0),LX=rows.reduce((a,o)=>a+o.extra,0);
+  const miss=[...new Set(sel.flatMap(j=>[...laborOf(j).miss]))].sort(koSort),noL=rows.filter(o=>!o.t&&o.r>0);
+  const ofR=v=>R&&v?`<small class="ofr">매출의 <em>${pct(v,R)}</em></small>`:"";
+  $("lbTiles").innerHTML=`<div class="tile"><small>시공비 (${per})</small><b>${won(L)}</b>${ofR(L)}<small>현장 ${rows.filter(o=>o.t).length}곳</small></div>
+    <div class="tile"><small>시공 인건비</small><b>${won(LC)}</b>${ofR(LC)}<small>${rows.some(o=>o.auto)?"일정 × 일당 자동 포함":"현장에 적은 인건비"}</small></div>
+    <div class="tile"><small>추가 투입 인건비</small><b>${won(LX)}</b>${ofR(LX)}<small>마감 추가 인원</small></div>
+    ${miss.length?`<div class="tile warn"><small>일당 안 정한 시공자</small><b>${miss.length}명</b><small>${esc(miss.slice(0,4).join(", "))}${miss.length>4?" 등":""} · <button class="linkish" type="button" data-tab="wage">일당 넣기</button></small></div>`
+      :noL.length?`<div class="tile warn"><small>시공비가 0원인 현장</small><b>${noL.length}곳</b><small>계약금액은 있는데 시공비가 없어요</small></div>`:""}`;
+  $("lbMonthsBox").hidden=!!salesM;
+  if(!salesM){const ms=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym),o=js.map(labOf);
+      return{k:k+1,n:js.filter((j,i)=>o[i].crew+o[i].extra).length,c:o.reduce((a,x)=>a+x.crew,0),x:o.reduce((a,x)=>a+x.extra,0),r:js.reduce((a,j)=>a+amt(j),0)};});
+    const max=Math.max(1,...ms.map(m=>m.c+m.x));
+    $("lbMonths").innerHTML=ms.map(m=>{const t=m.c+m.x;
+      return`<tr data-month="${m.k}" tabindex="0" class="${t?"":"zero"}"><td class="job"><b>${m.k}월</b>${m.n?`<small class="m-only">${m.n}곳</small>`:""}</td><td class="num d-only">${m.n||""}</td><td class="num" data-l="시공 인건비">${m.c?won(m.c):"—"}</td><td class="num" data-l="추가 투입">${m.x?won(m.x):"—"}</td><td class="num" data-l="시공비"><b>${t?won(t):"—"}</b></td><td class="num" data-l="매출 대비">${m.r&&t?pct(t,m.r):"—"}</td><td class="barcell">${bar(t,max,"cost")}</td></tr>`;}).join("");}
+  const shown=rows.filter(o=>o.t||o.r).sort((a,b)=>jobMonth(a.j).localeCompare(jobMonth(b.j))||a.j.name.localeCompare(b.j.name,"ko"));
+  $("lbJobs").innerHTML=shown.length?shown.map(o=>{const m=+jobMonth(o.j).slice(5);
+    return`<tr data-j="${esc(o.j.id)}" tabindex="0"><td class="job"><b>${esc(o.j.name)}</b><small>${sub(o.j)}</small><small class="m-only">${sub(o.j)?" · ":""}${m}월 기준</small></td><td class="d-only"><span class="d">${m}월</span></td><td class="num" data-l="시공 인건비">${o.crew?won(o.crew):"—"}${o.ac?` <span class="tag wait" title="일정 × 일당으로 자동 계산">자동</span>`:""}</td><td class="num" data-l="추가 투입">${o.extra?won(o.extra):"—"}${o.ax?` <span class="tag wait" title="추가 인원 × 1인 일당으로 자동 계산">자동</span>`:""}</td><td class="num" data-l="시공비">${o.t?`<b>${won(o.t)}</b>`:`<span class="tag wait">미입력</span>`}</td><td class="num" data-l="매출 대비">${o.r&&o.t?pct(o.t,o.r):"—"}</td></tr>`;}).join("")
+    :`<tr><td colspan="6" class="hint">이 기간에 시공비나 계약금액이 있는 현장이 없어요.</td></tr>`;
+  /* 시공자별: 시공자 정산(wageMonth)을 고른 기간의 달마다 더함. 일한 날 기준이라 위(시공 시작한 달 기준)와 조금 다를 수 있음 */
+  $("lbCrewBox").hidden=!pay08;
+  if(pay08){const by={};let xp=0,xv=0,xpaid=0,xmiss=false;
+    yms.forEach(ym=>{const W=wageMonth(+ym.slice(0,4),+ym.slice(5,7));
+      W.people.forEach(p=>{const o=by[p.n]??={n:p.n,d:0,v:0,paid:0,miss:false},v=shownPay(p);o.d+=p.days+p.as+p.offN;if(v===null)o.miss=true;else{o.v+=v;if(p.paid)o.paid+=v;}});
+      const x=W.extra;if(x.people||x.paid){const v=x.paid&&x.snap?+x.snap.total||0:x.total;xp+=x.people;if(v===null)xmiss=true;else{xv+=v;if(x.paid)xpaid+=v;}}});
+    const list=Object.values(by).sort((a,b)=>b.v-a.v||b.d-a.d||koSort(a.n,b.n));
+    const tr=(name,d,v,miss,paid)=>`<tr><td class="job"><b>${name}</b></td><td class="num" data-l="일한 날">${d}</td><td class="num" data-l="금액">${won(v)}${miss?` <span class="tag late">일당 미입력</span>`:""}</td><td class="num" data-l="지급 완료">${paid?won(paid):"—"}${paid&&paid>=v&&!miss?` <span class="tag ok">다 줌</span>`:""}</td></tr>`;
+    $("lbCrew").innerHTML=list.length||xp?list.map(o=>tr(esc(o.n),`${o.d}일`,o.v,o.miss,o.paid)).join("")+(xp?tr("마감 추가 투입",`${xp}명`,xv,xmiss,xpaid):"")
+      :`<tr><td colspan="4" class="hint">이 기간에 시공자가 잡힌 일정이 없어요.</td></tr>`;}
+  $("lbNote").innerHTML=`시공비 = 시공 인건비 + 마감 추가 투입 인건비예요. 현장 정산에 인건비를 직접 적었으면 그 금액, 안 적었으면 일정 × 일당(시공자가 등록한 날은 그 금액)으로 자동 계산해요. 기준 달은 손익과 같이 시공을 시작한 달이라, 합계가 손익의 시공비와 같아요. 시공자에게 줄 돈과 지급 완료 체크는 <button class="linkish" type="button" data-tab="wage">04 수금 · 지급 › 시공자 정산</button>에서 해요.`;}
+
+/* 03 매출 · 매입 › 잡비 (2026-12-22): 식대·주유·소모품처럼 자잘한 비용. 달마다 카드사·은행에서 받은 이용내역 엑셀을 올리면
+   가맹점 이름(업종 칸이 있으면 그것도)으로 잡비를 골라 체크해 두고, 사장님이 확인한 뒤 넣음. expenses 표에 cat '잡비·…'(SQL 필요 없음).
+   엑셀은 통장 내역과 같은 일꾼(bank-xlsx.js · bank.js의 bxRead)으로 읽음. 이미 넣은 줄(같은 날 · 금액 · 내용)은 다시 안 넣음.
+   전에 잡비로 넣은 가맹점은 그때 항목으로, 체크를 풀고 넣은 가맹점은 다음에도 빼 둠(이 기기에 기억) */
+let japX=null,japEdit=null,japMsg="",japMsgOk=true,japClr="",japBusyGo=false;
+const JAP_RULE=[
+  ["잡비·식대",/식당|음식|한식|중식|일식|양식|분식|김밥|국밥|국수|냉면|찌개|백반|뷔페|치킨|피자|버거|맥도날드|롯데리아|맘스터치|서브웨이|카페|커피|스타벅스|이디야|투썸|메가엠지씨|메가커피|컴포즈|빽다방|할리스|폴바셋|파스쿠찌|베이커리|제과|파리바게|뚜레쥬르|편의점|gs25|\bcu\b|씨유|세븐일레븐|7-?eleven|이마트24|미니스톱|배달의민족|배민|요기요|쿠팡이츠|도시락|본죽|떡볶이|족발|보쌈|고기|갈비|삼겹|횟집|해장|순대|감자탕|반점|짬뽕|돈까스|돈가스|우동|라멘|초밥|스시|푸드|주점|호프|포차|휴게음식|대중음식|음료/i],
+  ["잡비·주유·주차",/주유|오일뱅크|칼텍스|s-?oil|에쓰오일|sk에너지|gs에너지|충전소|lpg|주차|파킹|parking|하이패스|도로공사|통행료|톨게이트|택시|카카오t|카카오모빌리티|티머니|세차|휴게소/i],
+  ["잡비·택배·퀵",/택배|퀵|우체국|대한통운|로젠|한진|용달|화물/i],
+  ["잡비·소모품",/다이소|철물|공구|문구|오피스|알파|홈플러스|이마트|롯데마트|코스트코|트레이더스|마트|슈퍼|할인점|쿠팡|11번가|지마켓|g마켓|옥션|네이버페이|스마트스토어|위메프|티몬|인터파크|하나로|생활용품/i]];
+const JAP_NOT=[["자재 매입 같음",/목재|합판|보드|자재|도장|하드웨어|블룸|blum|헤펠레|hafele|유리|상판|필름|몰딩|엣지|가구|인테리어|건재/i],
+  ["고정비 같음",/통신|\bkt\b|skt|sk텔레콤|lgu|유플러스|국세|지방세|세무서|보험|국민연금|건강보험|고용보험|급여|월세|임대|관리비|전기요금|한국전력|한전|수도요금|도시가스|광고|리스|렌탈|할부/i]];
+const jxKey=s=>String(s||"").toLowerCase().replace(/\(주\)|㈜|주식회사|\s+|[()\[\]·.,\-_/*]/g,"").slice(0,40);
+let japSkip=new Set();try{japSkip=new Set(JSON.parse(localStorage.getItem("nest-jap-skip")||"[]"))}catch(e){}
+const japSkipSave=()=>{try{localStorage.setItem("nest-jap-skip",JSON.stringify([...japSkip].slice(-500)))}catch(e){}};
+/* 카드사 이용내역 · 은행 거래내역 머리줄. 앞에 있는 것일수록 먼저 씀 (예: 결제일보다 이용일) */
+const JXC={date:[/^(이용일|이용일자|이용일시|이용날짜|이용년월일)$/,/^(승인일|승인일자|승인일시|승인날짜|승인년월일)$/,/^(사용일|사용일자|사용일시|매출일|매출일자)$/,/^(결제일|결제일자)$/],
+  amt:[/^(이용금액|이용원금|국내이용금액|이용금액원화)$/,/^(승인금액|사용금액|매출금액)$/,/^(금액|거래금액|원금|결제원금|원화금액)$/,/^(결제금액|청구금액|결제예정금액)$/],
+  who:[/^(가맹점|가맹점명|이용가맹점|이용가맹점명|가맹점상호|가맹점이름|이용하신가맹점|이용처|사용처|이용하신곳|사용하신곳|상호|상호명)$/],
+  kind:[/^(업종|업종명|가맹점업종|가맹점업종명|업태|업종구분)$/],
+  st:[/^(취소여부|취소구분|승인구분|승인상태|거래상태|상태|매출구분|이용구분|승인취소구분)$/]};
+const jxOkDay=d=>{const t=new Date(d+"T12:00:00Z");return!isNaN(t)&&t.toISOString().slice(0,10)===d;};
+/* 날짜 칸 → YYYY-MM-DD. 통장 엑셀과 같은 모양 + 26.11.23 · 11.23(연도 없음 → 파일 머리의 연도, 없으면 올해) */
+function jxDay(v,yr){const w=bxWhen(v);if(w)return w.day;const s=String(v??"").trim();let m;
+  if((m=s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(?!\d)/))){const d=`20${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;return jxOkDay(d)?d:"";}
+  if((m=s.match(/^(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?(?![\d.\-\/])/))){const y=yr||+TODAY.slice(0,4);let d=`${y}-${pad(+m[1])}-${pad(+m[2])}`;
+    if(!yr&&d>addDays(TODAY,31))d=`${y-1}-${d.slice(5)}`;return jxOkDay(d)?d:"";}
+  return"";}
+function jxParse(sheets,fname){let best=null;
+  for(const sh of sheets){const rows=sh.rows||[];
+    for(let r=0;r<Math.min(rows.length,40);r++){const H=(rows[r]||[]).map(bxH),pick=list=>{for(const re of list){const i=H.findIndex(h=>re.test(h));if(i>=0)return i;}return-1;};
+      const bIn=H.findIndex(h=>BXC.in.test(h)),bOut=H.findIndex(h=>BXC.out.test(h)),bank=bIn>=0&&bOut>=0;
+      const C={date:bank?pick([BXC.date]):pick(JXC.date),amt:bank?bOut:pick(JXC.amt),kind:pick(JXC.kind),st:pick(JXC.st)};
+      if(C.date<0)C.date=pick([BXC.date]);
+      if(C.date<0||C.amt<0)continue;
+      let who=pick(JXC.who);const whoB=H.map((h,i)=>BXC.who.test(h)&&i!==C.date?i:-1).filter(i=>i>=0),sums=H.map((h,i)=>BXC.sum.test(h)&&i!==C.st?i:-1).filter(i=>i>=0);
+      if(who<0)who=whoB[0]??-1;
+      const head=rows.slice(0,r).map(x=>(x||[]).join(" ")).join(" "),ym=(`${head} ${fname||""}`.match(/20\d{2}/)||[])[0],yr=ym?+ym:0,out=[];
+      for(let i=r+1;i<rows.length;i++){const row=rows[i]||[],g=c=>c>=0&&c<row.length?row[c]:"",txt=c=>String(g(c)??"").replace(/\s+/g," ").trim().slice(0,60);
+        const day=jxDay(g(C.date),yr);if(!day)continue;
+        const a=bxAmt(g(C.amt));if(!a)continue;
+        if(bank&&(a<0||bxAmt(g(bIn))>0))continue;
+        const st=txt(C.st);if(/거절|실패|오류|불능/.test(st))continue;
+        const w=txt(who)||whoB.map(txt).find(Boolean)||sums.map(txt).find(Boolean)||"";
+        out.push({day,who:w,kind:txt(C.kind),amount:Math.abs(a),cancel:!bank&&(a<0||/취소/.test(st)),bank});}
+      if(out.length&&(!best||out.length>best.rows.length))best={rows:out,sheet:sh.name,bank};
+      break;}}
+  if(!best)return{rows:[],err:"날짜·금액 칸을 찾지 못했어요. 카드사 홈페이지의 '이용내역 조회'나 은행의 '거래내역 조회'에서 엑셀로 저장한 파일인지 확인해 주세요."};
+  return best;}
+/* 줄마다 잡비인지 짐작: 취소된 결제 · 이미 넣은 줄은 빼고, 전에 잡비로 넣은 가맹점 → 그 항목, 시공자 · 매입처 · 고정비 같은 이름은 체크 안 함 */
+function jxPlan(rows){const out=rows.map((r,i)=>({...r,i,state:"",cat:"잡비·기타",why:"",on:false,auto:false}));
+  out.filter(r=>r.cancel).forEach(c=>{c.state="cancel";const m=out.find(o=>!o.cancel&&!o.state&&o.amount===c.amount&&jxKey(o.who)===jxKey(c.who));if(m)m.state="cancel";});
+  const jp=expenses.filter(isJap),cnt={},hist={};
+  jp.forEach(x=>{const k=`${x.day}|${x.amount}|${jxKey(x.note)}`;cnt[k]=(cnt[k]||0)+1;const w=jxKey(x.note);if(w.length>=2)hist[w]=x.cat;});
+  const other=expenses.filter(x=>expKind(x)!=="jap"&&!x.repeat&&x.amount>0);
+  const crew=[...new Set([...CREW,...Object.keys((wage.rates&&wage.rates.day)||{})].map(jxKey))].filter(k=>k.length>=2);
+  const vend=[...new Set([...buyVends(),...vendNames()].map(jxKey))].filter(k=>k.length>=2);
+  out.forEach(r=>{if(r.state)return;const k=`${r.day}|${r.amount}|${jxKey(r.who)}`;if(cnt[k]>0){cnt[k]--;r.state="dup";return;}
+    const wk=jxKey(r.who),t=`${r.who} ${r.kind}`,g=JAP_RULE.find(([,re])=>re.test(t)),n=JAP_NOT.find(([,re])=>re.test(t));
+    r.cat=hist[wk]||(g?g[0]:"잡비·기타");
+    r.why=wk&&japSkip.has(wk)?"전에 뺀 곳":hist[wk]?""
+      :wk&&crew.some(c=>wk.includes(c))?"시공자 이름":wk&&vend.some(v=>wk.includes(v)||(wk.length>=3&&v.includes(wk)))?"매입처"
+      :other.some(x=>x.amount===r.amount&&near(x.day,r.day,2))?"회사 지출·매입에 같은 금액":n&&!g?n[0]:!g?"잡비인지 모름"
+      :g[0]==="잡비·소모품"&&r.amount>300000?"금액이 커요":"";
+    r.on=r.auto=!r.why;});
+  return out;}
+async function japOpen(file){japX={name:file.name,busy:true};japMsg="";$("jpUp").innerHTML=japUpHtml();
+  try{const sheets=await bxRead(file),p=jxParse(sheets,file.name);
+    japX=p.rows.length?{name:file.name,bank:p.bank,src:p.rows,rows:jxPlan(p.rows),more:false}:{name:file.name,err:p.err||"결제 내역을 찾지 못했어요."};}
+  catch(e){japX={name:file.name,err:e.message||String(e)};}
+  $("jpUp").innerHTML=japUpHtml();}
+function japUpHtml(){const X=japX;
+  if(!X)return`<div class="bk-conn jp-up"><p><b>카드·통장 엑셀 올리기</b> <span class="hint">한 달에 한 번</span></p>
+    <p class="hint">카드사 홈페이지의 이용내역이나 은행 거래내역을 엑셀로 받아 올리면 식대·주유·소모품 같은 잡비만 골라 드려요. 확인하고 넣기를 누르면 들어가요.</p>
+    <div class="bk-btns"><label class="btn sm jp-pick">엑셀 파일 고르기<input type="file" id="jp-file" accept=".xls,.xlsx,.csv,.htm,.html" hidden></label>${japMsg?`<span class="${japMsgOk?"cd-ok":"err"}">${esc(japMsg)}</span>`:""}</div></div>`;
+  if(X.busy)return`<div class="bk-conn"><p class="hint">${esc(X.name)} 읽는 중…</p></div>`;
+  if(X.err)return`<div class="bk-conn bad"><p><b>${esc(X.name)}</b></p><p class="err">${esc(X.err)}</p><div class="bk-btns"><button class="btn ghost sm" type="button" data-jpxno>닫기</button></div></div>`;
+  const R=X.rows,live=R.filter(r=>!r.state),on=live.filter(r=>r.on),dup=R.filter(r=>r.state==="dup").length,can=R.filter(r=>r.state==="cancel"&&!r.cancel).length;
+  const days=R.map(r=>r.day).sort(),sum=on.reduce((a,r)=>a+r.amount,0),A=live.filter(r=>r.auto),B=live.filter(r=>!r.auto);
+  const line=r=>`<li class="jp-row${r.on?" on":""}"><label class="jp-chk"><input type="checkbox" data-jpon="${r.i}" ${r.on?"checked":""} aria-label="${esc(r.who||"내용 없음")} 잡비로 넣기"></label><span class="jp-d">${md(r.day)}</span><span class="jp-w">${esc(r.who||"(내용 없음)")}${r.kind?` <small class="hint">${esc(r.kind)}</small>`:""}${r.why?` <span class="tag wait">${esc(r.why)}</span>`:""}</span><b class="jp-a">${won(r.amount)}</b><select data-jpcat="${r.i}" aria-label="항목">${JAP_CATS.map(c=>`<option value="${esc(c)}" ${c===r.cat?"selected":""}>${esc(japName(c))}</option>`).join("")}</select></li>`;
+  return`<div class="bk-conn jp-x"><p><b>${X.bank?"통장":"카드"} 엑셀에서 잡비 고르기</b> <span class="hint">${esc(X.name)}</span></p>
+    <p>${fmt(days[0])} ~ ${fmt(days[days.length-1])} · ${X.bank?"나간 돈":"결제"} ${R.filter(r=>!r.cancel).length}건${dup?` · 이미 넣은 ${dup}건은 건너뛰어요`:""}${can?` · 취소된 결제 ${can}건은 뺐어요`:""}</p>
+    <p class="jp-sum">넣을 잡비 <b>${on.length}건 · ${won(sum)}</b></p>
+    ${A.length?`<h4 class="jp-h">잡비로 고른 줄 <span class="hint">${A.length}건 · 아니면 체크를 풀고, 항목은 오른쪽에서 바꿔요</span></h4><ul class="jp-list">${A.map(line).join("")}</ul>`:`<p class="hint">자동으로 고른 줄이 없어요. 아래에서 잡비인 줄을 체크해 주세요.</p>`}
+    ${B.length?`<details class="jp-more" data-jpmore${X.more?" open":""}><summary>잡비가 아닌 것 같은 줄 ${B.length}건 <span class="hint">· 잡비면 체크</span></summary><ul class="jp-list">${B.map(line).join("")}</ul></details>`:""}
+    <div class="bk-btns"><button class="btn sm" type="button" data-jpxgo ${on.length&&!japBusyGo?"":"disabled"}>${japBusyGo?"넣는 중…":`잡비 ${on.length}건 넣기`}</button><button class="btn ghost sm" type="button" data-jpxno>취소</button></div></div>`;}
+async function japGo(){const X=japX;if(!X||!X.rows||japBusyGo)return;
+  const pick=X.rows.filter(r=>!r.state&&r.on);if(!pick.length)return;
+  japBusyGo=true;$("jpUp").innerHTML=japUpHtml();
+  const rows=pick.map(r=>({day:r.day,cat:JAP_CATS.includes(r.cat)?r.cat:"잡비·기타",amount:r.amount,note:(r.who||"").slice(0,60),repeat:false,until:""}));
+  let err="",added=[];
+  for(let i=0;i<rows.length&&!err;i+=200){const {data,error}=await sb.from("expenses").insert(rows.slice(i,i+200)).select();if(error)err=error.message;else added.push(...(data||[]).map(normExp));}
+  japBusyGo=false;
+  added.forEach(x=>{expenses=expenses.filter(o=>o.id!==x.id);expenses.push(x);});
+  /* 자동으로 고른 줄을 사장님이 뺐으면 그 가맹점은 다음에도 빼 둠, 다시 넣으면 기억을 지움 */
+  if(!err){X.rows.filter(r=>!r.state).forEach(r=>{const k=jxKey(r.who);if(k.length<2)return;if(r.auto&&!r.on)japSkip.add(k);else if(r.on)japSkip.delete(k);});japSkipSave();}
+  const sum=added.reduce((a,x)=>a+x.amount,0);
+  japMsg=err?`${added.length?`${added.length}건은 넣었지만 `:""}다 넣지 못했어요. 다시 올리면 넣은 줄은 건너뛰어요. (${err})`:`잡비 ${added.length}건 · ${won(sum)}을 넣었어요.`;japMsgOk=!err;
+  if(!err){japX=null;const ms=[...new Set(added.map(x=>x.day.slice(0,7)))];if(ms.length===1){salesY=+ms[0].slice(0,4);salesM=+ms[0].slice(5,7);}}
+  else X.rows=jxPlan(X.src);
+  renderSales();}
+const japBusy=()=>{const a=document.activeElement;return!!(a&&a.closest&&a.closest("#jpUp")&&a.tagName==="SELECT");};
+function renderJap(yms,J,R){
+  $("jpUpdate").hidden=pay09;$("jpBody").hidden=!pay09;$("jpFilt").hidden=!pay09;if(!pay09)return;
+  if(!japBusy())$("jpUp").innerHTML=japUpHtml();
+  const per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`,all=expenses.filter(isJap);
+  const list=all.map(x=>({x,n:yms.filter(m=>expIn(x,m)).length})).filter(o=>o.n).sort((a,b)=>b.x.day.localeCompare(a.x.day)||b.x.amount-a.x.amount);
+  const pm=prevYM(),cm=curYM(),nOf=ym=>all.filter(x=>expIn(x,ym)).length;
+  const mt=(ym,l)=>{const v=expSum([ym],"jap");return`<div class="tile${!v&&ym===pm?" warn":""}"><small>${l} (${moL(ym)})</small><b>${v?won(v):"아직 안 올림"}</b><small>${v?`${nOf(ym)}건`:ym===pm?`<label class="linkish" for="jp-file">${moL(ym)} 엑셀 올리기</label>`:"—"}</small></div>`;};
+  $("jpTiles").innerHTML=`<div class="tile"><small>잡비 (${per})</small><b>${won(J)}</b>${R&&J?`<small class="ofr">매출의 <em>${pct(J,R)}</em></small>`:""}<small>${list.length}건</small></div>${mt(pm,"지난 달")}${mt(cm,"이번 달")}`;
+  const cats=JAP_CATS.map(c=>({c,v:list.filter(o=>o.x.cat===c).reduce((a,o)=>a+o.x.amount*o.n,0),n:list.filter(o=>o.x.cat===c).length})).filter(o=>o.v);
+  $("jpCats").innerHTML=cats.length?cats.map(o=>`<tr><td>${esc(japName(o.c))} <small class="hint">${o.n}건</small></td><td class="num">${won(o.v)}</td><td class="num">${pct(o.v,J)}</td><td class="barcell">${bar(o.v,J,"cost")}</td></tr>`).join("")
+    :`<tr><td colspan="4" class="hint">이 기간에 넣은 잡비가 없어요.</td></tr>`;
+  $("jpMonthsBox").hidden=!!salesM;
+  if(!salesM){const ms=yearMonths(salesY).map((ym,k)=>({ym,k:k+1,v:expSum([ym],"jap"),n:nOf(ym)})),max=Math.max(1,...ms.map(m=>m.v));
+    $("jpMonths").innerHTML=ms.map(m=>`<tr data-month="${m.k}" tabindex="0" class="${m.v||m.ym===pm?"":"zero"}"><td class="job"><b>${m.k}월</b>${!m.v&&m.ym===pm?` <span class="tag late">안 올림</span>`:""}</td><td class="num" data-l="건수">${m.n?`${m.n}건`:"—"}</td><td class="num" data-l="잡비"><b>${m.v?won(m.v):"—"}</b></td><td class="barcell">${bar(m.v,max,"cost")}</td></tr>`).join("");}
+  $("jpListTitle").textContent=`잡비 내역 (${per})`;
+  const shown=list.slice(0,300);
+  $("jpList").innerHTML=shown.length?shown.map(({x,n})=>`<tr data-jp="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(japName(x.cat))}</td><td class="num push">${won(x.amount*n)}</td><td class="full">${x.bank_id?`<span class="tag wait">통장</span> `:""}${esc(x.note)}</td></tr>`).join("")+(list.length>shown.length?`<tr><td colspan="4" class="hint">${list.length-shown.length}건 더 있어요. 위에서 달을 고르면 그 달만 보여요.</td></tr>`:"")
+    :`<tr><td colspan="4" class="hint">이 기간에 넣은 잡비가 없어요. 위에서 카드·통장 엑셀을 올리거나 아래에 직접 적어 주세요.</td></tr>`;
+  const ym=salesM?`${salesY}-${pad(salesM)}`:"",mine=ym?all.filter(x=>x.day.slice(0,7)===ym):[];
+  if(japClr&&japClr!==ym)japClr="";
+  $("jpClearBox").innerHTML=mine.length?`<button class="btn del sm" type="button" data-jpclr="${ym}">${japClr===ym?`한 번 더 누르면 ${salesM}월 잡비 ${mine.length}건을 지워요`:`${salesM}월 잡비 모두 지우기`}</button> <span class="hint">엑셀을 잘못 올렸을 때 지우고 다시 올려요.</span>`:"";}
+function fillJapForm(x){japEdit=x?x.id:null;
+  $("jp-day").value=x?x.day:TODAY;$("jp-cat").value=x&&JAP_CATS.includes(x.cat)?x.cat:"잡비·식대";$("jp-amt").value=x?comma(x.amount):"";$("jp-note").value=x?x.note:"";
+  $("jp-save").textContent=x?"고치기":"잡비 추가";$("jp-formTitle").textContent=x?"잡비 고치기":"잡비 직접 적기";$("jp-del").hidden=!x;$("jp-cancel").hidden=!x;$("jp-err").hidden=true;
+  if(x)setTimeout(()=>$("jp-form").scrollIntoView({behavior:"smooth",block:"center"}),30);}
+async function saveJap(){const row={day:$("jp-day").value,cat:$("jp-cat").value,amount:toNum($("jp-amt").value),note:$("jp-note").value.trim().slice(0,60),repeat:false,until:""};
+  const err=t=>{$("jp-err").textContent=t;$("jp-err").hidden=false;};
+  if(!row.day)return err("날짜를 넣어 주세요.");if(!row.amount)return err("금액을 넣어 주세요.");
+  $("jp-save").disabled=true;
+  const {data,error}=japEdit?await sb.from("expenses").update(row).eq("id",japEdit).select():await sb.from("expenses").insert(row).select();
+  $("jp-save").disabled=false;if(error)return err("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");
+  const r=data&&data[0]?normExp(data[0]):null;if(r){expenses=expenses.filter(x=>x.id!==r.id);expenses.push(r);}
+  fillJapForm(null);renderSales();}
+async function delJap(){if(!japEdit)return;const gone=expenses.find(x=>x.id===japEdit);const {error}=await sb.from("expenses").delete().eq("id",japEdit);
+  if(error){$("jp-err").textContent="지우지 못했어요. 다시 눌러 주세요.";$("jp-err").hidden=false;return;}
+  expenses=expenses.filter(x=>x.id!==japEdit);fillJapForm(null);renderSales();
+  if(gone&&gone.bank_id)bankUnlinkExp(gone.bank_id,gone.id).then(()=>{renderBank();renderHome();});}
+async function japClear(ym,b){const list=expenses.filter(x=>isJap(x)&&x.day.slice(0,7)===ym);if(!list.length)return;
+  b.disabled=true;let bad=0;
+  for(let i=0;i<list.length;i+=200){const part=list.slice(i,i+200),{error}=await sb.from("expenses").delete().in("id",part.map(x=>x.id));
+    if(error){bad+=part.length;continue;}const ids=new Set(part.map(x=>x.id));expenses=expenses.filter(x=>!ids.has(x.id));
+    part.filter(x=>x.bank_id).forEach(x=>bankUnlinkExp(x.bank_id,x.id).then(()=>{renderBank();renderHome();}));}
+  japClr="";japMsg=bad?`${bad}건은 지우지 못했어요. 다시 눌러 주세요.`:`${+ym.slice(5)}월 잡비 ${list.length}건을 지웠어요.`;japMsgOk=!bad;if(japEdit&&!expenses.some(x=>x.id===japEdit))fillJapForm(null);renderSales();}
+$("jp-cat").innerHTML=JAP_CATS.map(c=>`<option value="${esc(c)}">${esc(japName(c))}</option>`).join("");
+$("jp-save").onclick=saveJap;$("jp-del").onclick=delJap;$("jp-cancel").onclick=()=>fillJapForm(null);
+fillJapForm(null);
+$("view-jap").addEventListener("change",e=>{const t=e.target,d=t.dataset||{};
+  if(t.id==="jp-file"){const f=t.files&&t.files[0];t.value="";if(f)japOpen(f);return;}
+  if(!japX||!japX.rows)return;
+  if("jpon" in d){const r=japX.rows[+d.jpon];if(r)r.on=t.checked;$("jpUp").innerHTML=japUpHtml();const el=document.querySelector(`[data-jpon="${d.jpon}"]`);if(el)el.focus({preventScroll:true});return;}
+  if("jpcat" in d){const r=japX.rows[+d.jpcat];if(r){r.cat=t.value;if(!r.on){r.on=true;$("jpUp").innerHTML=japUpHtml();}}return;}});
+$("view-jap").addEventListener("toggle",e=>{if(japX&&e.target.dataset&&"jpmore" in e.target.dataset)japX.more=e.target.open;},true);
+$("view-jap").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if("jpxno" in d){japX=null;japMsg="";$("jpUp").innerHTML=japUpHtml();return;}
+  if("jpxgo" in d){japGo();return;}
+  if(d.jpclr){if(japClr!==d.jpclr){japClr=d.jpclr;renderSales();return;}japClear(d.jpclr,b);}});
+document.addEventListener("click",e=>{const r=e.target.closest("[data-jp]");if(!r)return;const x=expenses.find(o=>o.id===r.dataset.jp);if(x)fillJapForm(x);});
 
 /* 03 매출 · 매입 › 매출: 업체(거래처)별. 업체 = 현장에 적은 '일 맡긴 곳'(jobs.i.co). 업체를 안 적은 현장은 현장 이름(고객명)으로 저절로 묶음:
    이름 앞에 [OO디자인] · (OO디자인)이 있으면 그것, 아니면 고객명에서 '고객 · 고객님 · 님'을 뗀 이름. 그래서 현장에 계약금액만 적으면 따로 안 적어도 바로 들어감.
@@ -1668,11 +1878,12 @@ document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!
   if(v==="board"){boardCat=arg||"";}
   tab(v);if(v==="board")render();if(v==="wage")renderWage();window.scrollTo({top:0});});
 
-/* 메뉴 (2026-12 클린 앱): 큰 분류 4개 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급. 세부 화면은 화면 위 탭.
+/* 메뉴 (2026-12 클린 앱): 큰 분류 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급 · 05 자료 보관. 세부 화면은 화면 위 탭.
+   03 매출 · 매입 = 매출 · 매입 · 시공비 · 회사 지출(고정비) · 잡비 · 손익 (2026-12-22 사장님 요청으로 여섯 개).
    분류마다 마지막에 본 탭을 기억함. 관리자가 아니면 01 · 02만. 진행 흐름 · 시공자별 탭은 2026-12-07에 뺌(단계는 현장 보기 · 오늘 할 일에 그대로) */
-const GROUPS={home:["home"],site:["cal","board","as"],fin:["rev","buy","exp","sales"],money:["pay","wage","vend","bank"],docs:["dwg","est"]};
+const GROUPS={home:["home"],site:["cal","board","as"],fin:["rev","buy","lab","exp","jap","sales"],money:["pay","wage","vend","bank"],docs:["dwg","est"]};
 const GROUP_NAME={home:"01 경영 대시보드",site:"02 현장 관리",fin:"03 매출 · 매입",money:"04 수금 · 지급",docs:"05 자료 보관"};
-const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",as:"AS",dwg:"현장별 도면",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",rev:"업체별 매출",buy:"매입",sales:"손익",exp:"회사 지출",bank:"통장 내역"};
+const VIEW_TITLE={home:"오늘 할 일",board:"현장 목록",cal:"달력",as:"AS",dwg:"현장별 도면",est:"현장별 견적서",pay:"고객 수금",wage:"시공자 정산",vend:"거래처 정산",rev:"업체별 매출",buy:"매입",lab:"시공비",exp:"회사 지출 · 고정비",jap:"잡비",sales:"손익",bank:"통장 내역"};
 const STAFF_VIEWS=["home","board","cal","as","dwg"];
 const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEWS.includes(v));
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
@@ -2174,14 +2385,14 @@ function backupSheets(){
     if(bankTx.length){const mb=bankMulti(),BZ=bizMap();sheets.push({name:"통장 내역",cols:[["날짜",12,"d"],["시각",7,"s"],...(mb?[["사업자",10,"s"]]:[]),["계좌",14,"s"],["입출금",7,"s"],["금액",14,"w"],["잔액",14,"w"],["내용",22,"s"],["내용 2",22,"s"],["처리",8,"s"],["어디로",34,"s"]],
       rows:[...bankTx].sort((a,b)=>(a.day+a.at).localeCompare(b.day+b.at)).map(t=>[t.day,t.at,...(mb?[BZ[txCorp(t)]||fmtCorp(txCorp(t))]:[]),acctLbl(t.acct),t.dir==="in"?"입금":"출금",t.amount,t.balance??"",txWho(t),[t.r2,t.r3,t.r4,t.memo].filter(x=>x&&x!==txWho(t)).join(" · "),{new:"확인 전",done:"처리함",skip:"건너뜀"}[t.status],(t.link&&t.link.l)||t.note||""])});}
     const ys=[...new Set([...jobs.map(j=>jobMonth(j).slice(0,4)),...expenses.map(x=>x.day.slice(0,4))].filter(Boolean))].sort(),fin=[];
-    ys.forEach(y=>yearMonths(y).forEach(ym=>{const js=jobs.filter(j=>jobMonth(j)===ym),r=js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0),b=js.reduce((a,j)=>a+jobBuy(j),0)+expSum([ym],"buy"),l=js.reduce((a,j)=>a+jobLabor(j),0),e=expSum([ym],"etc");
-      const q=v=>r?pct(v,r):"";if(r||b||l||e)fin.push([ym,js.length||"",r,b,l,e,r-b-l-e,q(b),q(l),q(e),q(r-b-l-e)]);}));
+    ys.forEach(y=>yearMonths(y).forEach(ym=>{const js=jobs.filter(j=>jobMonth(j)===ym),r=js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0),b=js.reduce((a,j)=>a+jobBuy(j),0)+expSum([ym],"buy"),l=js.reduce((a,j)=>a+jobLabor(j),0),e=expSum([ym],"etc"),jp=expSum([ym],"jap"),p=r-b-l-e-jp;
+      const q=v=>r?pct(v,r):"";if(r||b||l||e||jp)fin.push([ym,js.length||"",r,b,l,e,jp,p,q(b),q(l),q(e),q(jp),q(p)]);}));
     if(ests.length){const list2=[...ests].sort((x,y)=>(x.d.date||"").localeCompare(y.d.date||"")||x.d.ver-y.d.ver),jn=id=>(jobs.find(j=>j.id===id)||{}).name||"";
       sheets.push({name:"견적",cols:[["견적번호",14,"s"],["차수",6,"n"],["견적일",12,"d"],["업체",16,"s"],["연락처",14,"s"],["담당",10,"s"],["프로젝트",24,"s"],["현장",20,"s"],["연결된 현장",16,"s"],["부가세",10,"s"],["공급가 합계",14,"w"],["특별 할인",12,"w"],["단수 조정",12,"w"],["부가세 금액",12,"w"],["총 견적금액",14,"w"],["상태",8,"s"],["고객이 연 횟수",8,"n"]],
         rows:list2.map(e=>{const t=E.calc(e.d);return[e.d.no,e.d.ver,e.d.date,e.d.cust.name,e.d.cust.phone,e.d.cust.mgr,e.d.title,e.d.cust.addr,jn(e.job_id),E.VAT[e.d.vat],t.supply,t.disc,t.adj,t.vat,t.total,EST_ST[e.status],e.views||""];})});
       sheets.push({name:"견적 품목",cols:[["견적번호",14,"s"],["차수",6,"n"],["업체",16,"s"],["공간",14,"s"],["품목",24,"s"],["규격",22,"s"],["소재 · 마감",26,"s"],["하드웨어",18,"s"],["수량",7,"n"],["단위",6,"s"],["단가",13,"w"],["금액",14,"w"],["비고",20,"s"]],
         rows:list2.flatMap(e=>{let sec="";return e.d.rows.flatMap(r=>{if(r.t==="h"){sec=r.name;return[];}return[[e.d.no,e.d.ver,e.d.cust.name,sec,r.name,r.spec,r.mat,r.hw,r.qty||"",r.unit,r.price,E.lineAmt(r),r.note]];});})});}
-    if(fin.length)sheets.push({name:"월별 결산",cols:[["월",9,"s"],["현장",7,"n"],["매출",14,"w"],["매입",14,"w"],["시공비",14,"w"],["지출",14,"w"],["순이익",14,"w"],["매입 %",8,"s"],["시공비 %",8,"s"],["지출 %",8,"s"],["순이익 %",9,"s"]],rows:fin});}
+    if(fin.length)sheets.push({name:"월별 결산",cols:[["월",9,"s"],["현장",7,"n"],["매출",14,"w"],["매입",14,"w"],["시공비",14,"w"],["회사 지출",14,"w"],["잡비",14,"w"],["순이익",14,"w"],["매입 %",8,"s"],["시공비 %",8,"s"],["회사 지출 %",9,"s"],["잡비 %",8,"s"],["순이익 %",9,"s"]],rows:fin});}
   const clRows=[];
   list.forEach(j=>{const c=clOf(j.id);if(!c)return;const d=c.data||{},it=d.items||{},dims=d.dims||{},day=(c.submitted_at||"").slice(0,10),st=c.status==="submitted"?"제출":"작성 중";
     NEST_CL.sections(j).forEach(sec=>{

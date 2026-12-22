@@ -540,8 +540,9 @@ th.num{font-family:var(--font);font-size:12px}
 .mix-l b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
 .mix-l span.neg,.mix-l span.neg b{color:var(--late)}
 .mx-b{background:var(--muted)}
-.mx-l{background:color-mix(in srgb,var(--muted) 55%,var(--bg))}
-.mx-e{background:color-mix(in srgb,var(--muted) 25%,var(--bg))}
+.mx-l{background:color-mix(in srgb,var(--muted) 65%,var(--bg))}
+.mx-e{background:color-mix(in srgb,var(--muted) 40%,var(--bg))}
+.mx-j{background:color-mix(in srgb,var(--muted) 20%,var(--bg))}
 .mx-p{background:var(--accent)}
 @media (max-width:380px){.tbl.fit .barcell,.tbl.fit th:empty{display:none}}
 /* 휴대폰: 표를 한 줄씩 카드처럼 */
@@ -1143,10 +1144,41 @@ tbody tr:hover{background:var(--bg)}
   .subbar>.btn.fab{border-radius:8px;height:50px;padding:0 18px;box-shadow:0 6px 16px rgba(42,39,36,.28)}
 }
 @media (min-width:901px){body.gnav-on:not(.crew-on) #app.wrap{background:linear-gradient(to right,var(--side) 224px,transparent 224px)}}
-/* 손익 타일 6개는 PC에서 3개씩 두 줄 (금액이 줄바꿈되지 않게) */
+/* 손익 타일 7개는 넓은 PC에서 4개씩, 좁으면 3개씩 (금액이 줄바꿈되지 않게) */
 @media (min-width:901px){#saTiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1180px){#saTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:900px){.subbar{margin-top:-14px}.tile b{font-size:18px}}
 @media (max-width:370px){.subbar .tabs{gap:13px}}
+/* 03 › 잡비: 카드·통장 엑셀에서 고르기 (2026-12-22) */
+#jpUp{margin-bottom:4px}
+.jp-up .bk-btns .cd-ok,.jp-up .bk-btns .err{margin:0}
+.jp-pick{cursor:pointer}
+.jp-sum{font-size:15px}
+.jp-sum b{color:var(--accent)}
+.jp-h{margin:4px 0 0;font-size:14px;font-weight:700}
+.jp-h .hint{font-weight:400}
+.jp-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);max-height:60vh;overflow:auto}
+.jp-row{display:grid;grid-template-columns:auto 44px minmax(0,1fr) auto 118px;gap:4px 10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:14px}
+.jp-row:last-child{border-bottom:0}
+.jp-row:not(.on) .jp-w,.jp-row:not(.on) .jp-a{color:var(--muted)}
+.jp-row:not(.on) .jp-a{font-weight:500}
+.jp-chk{display:flex;align-items:center}
+.jp-chk input{width:18px;height:18px;margin:0}
+.jp-d{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+.jp-w{min-width:0;overflow-wrap:anywhere}
+.jp-w .tag{font-size:11px}
+.jp-a{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jp-row select{width:100%;min-width:0;padding:4px 6px;font-size:13px;height:32px}
+.jp-more>summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0}
+.jp-more>summary .hint{font-weight:400}
+.jp-more[open]>summary{margin-bottom:6px}
+.jp-clear{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.jp-clear:empty{display:none}
+@media (max-width:560px){
+  .jp-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"c w a" "c d s";padding:8px 10px}
+  .jp-chk{grid-area:c}.jp-w{grid-area:w}.jp-a{grid-area:a}.jp-d{grid-area:d;align-self:center}
+  .jp-row select{grid-area:s;width:auto;justify-self:end;height:30px}
+}
 </style>
 <style id="todo-css">
 /* ===== 직책별 할 일 (업데이트 19): 오늘 할 일 화면 · 시공자 내 일정 맨 위 ===== */
@@ -1269,7 +1301,9 @@ tbody tr:hover{background:var(--bg)}
     <div class="tabs" role="tablist" aria-label="매출 · 매입">
       <button class="tab" role="tab" id="tab-rev" aria-selected="false">매출</button>
       <button class="tab" role="tab" id="tab-buy" aria-selected="false">매입</button>
+      <button class="tab" role="tab" id="tab-lab" aria-selected="false">시공비</button>
       <button class="tab" role="tab" id="tab-exp" aria-selected="false">회사 지출</button>
+      <button class="tab" role="tab" id="tab-jap" aria-selected="false">잡비</button>
       <button class="tab" role="tab" id="tab-sales" aria-selected="false">손익</button>
     </div>
   </div>
@@ -1628,17 +1662,34 @@ tbody tr:hover{background:var(--bg)}
     </div>
   </section>
 
+  <section id="view-lab" class="view" hidden>
+    <!-- 시공비: 시공 인건비 + 추가 투입 인건비(현장에 적은 것, 없으면 일정 × 일당 자동). 기간 · 기준 달은 손익과 같음 -->
+    <div class="filters"><select id="lb-y" aria-label="연도"></select><select id="lb-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
+    <div class="tiles" id="lbTiles"></div>
+    <div id="lbMonthsBox" class="view">
+      <h3>월별 시공비</h3>
+      <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num d-only">현장</th><th class="num">시공 인건비</th><th class="num">추가 투입</th><th class="num">시공비</th><th class="num">매출 대비</th><th></th></tr></thead><tbody id="lbMonths"></tbody></table></div>
+    </div>
+    <h3>현장별 시공비</h3>
+    <div class="tbl stack two"><table><thead><tr><th>현장</th><th class="d-only">기준 달</th><th class="num">시공 인건비</th><th class="num">추가 투입</th><th class="num">시공비</th><th class="num">매출 대비</th></tr></thead><tbody id="lbJobs"></tbody></table></div>
+    <div id="lbCrewBox" class="view">
+      <h3>시공자별 <span class="hint">일한 날 기준 · 시공자 정산과 같은 금액</span></h3>
+      <div class="tbl stack two"><table><thead><tr><th>시공자</th><th class="num">일한 날</th><th class="num">금액</th><th class="num">지급 완료</th></tr></thead><tbody id="lbCrew"></tbody></table></div>
+    </div>
+    <p class="sub" id="lbNote"></p>
+  </section>
+
   <section id="view-sales" class="view" hidden>
     <div class="filters"><select id="sa-y" aria-label="연도"></select><select id="sa-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
     <div class="tiles" id="saTiles"></div>
     <div class="sa-mix" id="saMix" hidden></div>
     <div id="saYearsBox" class="view">
       <h3>연도별</h3>
-      <div class="tbl stack two"><table><thead><tr><th>연도</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">매입</th><th class="num">시공비</th><th class="num">지출</th><th class="num">순이익</th><th></th></tr></thead><tbody id="saYears"></tbody></table></div>
+      <div class="tbl stack two"><table><thead><tr><th>연도</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">매입</th><th class="num">시공비</th><th class="num">회사 지출</th><th class="num">잡비</th><th class="num">순이익</th><th></th></tr></thead><tbody id="saYears"></tbody></table></div>
     </div>
     <div id="saMonthsBox" class="view">
       <h3>월별</h3>
-      <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">매입</th><th class="num">시공비</th><th class="num">지출</th><th class="num">순이익</th><th><span class="legend" style="gap:8px"><span><i class="dot" style="background:var(--accent)"></i>매출</span><span><i class="dot" style="background:var(--muted)"></i>매입+시공비+지출</span></span></th></tr></thead><tbody id="saMonths"></tbody></table></div>
+      <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">매입</th><th class="num">시공비</th><th class="num">회사 지출</th><th class="num">잡비</th><th class="num">순이익</th><th><span class="legend" style="gap:8px"><span><i class="dot" style="background:var(--accent)"></i>매출</span><span><i class="dot" style="background:var(--muted)"></i>비용 합계</span></span></th></tr></thead><tbody id="saMonths"></tbody></table></div>
     </div>
     <h3>현장별</h3>
     <div class="tbl stack two"><table><thead><tr><th>현장</th><th class="d-only">기준 달</th><th class="num">매출</th><th class="num">매입</th><th class="num">시공비</th><th class="num">현장 이익</th></tr></thead><tbody id="saJobs"></tbody></table></div>
@@ -1654,7 +1705,7 @@ tbody tr:hover{background:var(--bg)}
       <div class="tiles" id="exTiles"></div>
       <h3>항목별 합계</h3>
       <div class="tbl fit"><table><thead><tr><th>항목</th><th class="num">금액</th><th class="num">비율</th><th></th></tr></thead><tbody id="exCats"></tbody></table></div>
-      <h3>지출 내역</h3>
+      <h3>회사 지출 내역</h3>
       <div class="tbl stack"><table><thead><tr><th>날짜</th><th>항목</th><th class="num">금액</th><th>메모</th></tr></thead><tbody id="exList"></tbody></table></div>
       <h3 id="ex-formTitle">지출 적기</h3>
       <div class="ex-form" id="ex-form">
@@ -1662,12 +1713,43 @@ tbody tr:hover{background:var(--bg)}
           <label>날짜<input type="date" id="ex-day"></label>
           <label>항목<select id="ex-cat"></select></label>
           <label>금액(원)<input class="won" inputmode="numeric" id="ex-amt" placeholder="0"></label>
-          <label class="note">메모<input id="ex-note" placeholder="예: 10월 사무실 월세, 트럭 주유"></label>
+          <label class="note">메모<input id="ex-note" placeholder="예: 사무실 월세, 4대보험"></label>
         </div>
         <div class="ex-row2"><label class="check"><input type="checkbox" id="ex-rep">매달 나가는 돈 (임대료처럼)</label><label id="ex-untilBox" hidden>끝나는 달 <small class="hint">(비우면 계속)</small><input type="month" id="ex-until"></label></div>
         <div class="err" id="ex-err" hidden></div>
         <div class="ex-btns"><button class="btn sm" type="button" id="ex-save">지출 추가</button><button class="btn ghost sm" type="button" id="ex-cancel" hidden>취소</button><button class="btn del sm" type="button" id="ex-del" hidden>삭제</button></div>
-        <p class="hint" style="margin:0">자재·외주비는 <b>매입</b> 탭에 따로 적어요. 시공자 일당은 시공비로 자동 계산되니 여기 또 적지 않아요. 적은 줄을 누르면 고치거나 지울 수 있어요.</p>
+        <p class="hint" style="margin:0">임대료·급여·통신비처럼 매달 나가는 고정비를 적어요(매달 체크하면 다음 달부터 따로 안 적어도 돼요). 식대·주유 같은 잡비는 <b>잡비</b> 탭에서 엑셀로, 자재·외주비는 <b>매입</b> 탭에 따로 적어요. 시공자 일당은 시공비로 자동 계산되니 여기 또 적지 않아요. 적은 줄을 누르면 고치거나 지울 수 있어요.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-jap" class="view" hidden>
+    <!-- 잡비: 식대·주유·소모품처럼 자잘한 비용. 달마다 카드·통장 엑셀을 올리면 잡비만 골라 넣음. expenses 표에 cat '잡비·…' (SQL 필요 없음) -->
+    <div class="filters" id="jpFilt"><select id="jp-y" aria-label="연도"></select><select id="jp-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
+    <div class="update" id="jpUpdate" hidden>잡비를 적으려면 Supabase 업데이트 10이 필요해요. <a href="https://github.com/nestfurniture/nest-schedule/blob/main/supabase/update-10.sql" target="_blank" rel="noopener">업데이트 SQL 열기</a>에서 내용을 복사해 SQL Editor에서 Run 해 주세요.</div>
+    <div class="view" id="jpBody">
+      <div id="jpUp"></div>
+      <div class="tiles" id="jpTiles"></div>
+      <h3>항목별 합계</h3>
+      <div class="tbl fit"><table><thead><tr><th>항목</th><th class="num">금액</th><th class="num">비율</th><th></th></tr></thead><tbody id="jpCats"></tbody></table></div>
+      <div id="jpMonthsBox" class="view">
+        <h3>월별 잡비</h3>
+        <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num">건수</th><th class="num">잡비</th><th></th></tr></thead><tbody id="jpMonths"></tbody></table></div>
+      </div>
+      <h3 id="jpListTitle">잡비 내역</h3>
+      <div class="tbl stack"><table><thead><tr><th>날짜</th><th>항목</th><th class="num">금액</th><th>내용</th></tr></thead><tbody id="jpList"></tbody></table></div>
+      <div class="jp-clear" id="jpClearBox"></div>
+      <h3 id="jp-formTitle">잡비 직접 적기</h3>
+      <div class="ex-form" id="jp-form">
+        <div class="ex-grid">
+          <label>날짜<input type="date" id="jp-day"></label>
+          <label>항목<select id="jp-cat"></select></label>
+          <label>금액(원)<input class="won" inputmode="numeric" id="jp-amt" placeholder="0"></label>
+          <label class="note">내용<input id="jp-note" maxlength="60" placeholder="예: 현장 점심, 주차비"></label>
+        </div>
+        <div class="err" id="jp-err" hidden></div>
+        <div class="ex-btns"><button class="btn sm" type="button" id="jp-save">잡비 추가</button><button class="btn ghost sm" type="button" id="jp-cancel" hidden>취소</button><button class="btn del sm" type="button" id="jp-del" hidden>삭제</button></div>
+        <p class="hint" style="margin:0">현금으로 쓴 돈처럼 엑셀에 없는 잡비는 여기 적어요. 임대료·급여 같은 고정비는 <b>회사 지출</b>에, 자재·외주비는 <b>매입</b>에 적어요. 적은 줄을 누르면 고치거나 지울 수 있어요.</p>
       </div>
     </div>
   </section>
