@@ -868,6 +868,7 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 .bg-row .bg-x{border:0;background:none;color:var(--muted);font-size:13px;padding:6px 4px;cursor:pointer}
 .bg-row .bg-x:hover{color:var(--accent)}
 .bg-row .bg-rep{flex-basis:100%;text-align:right}
+.bg-row .lg-ref{flex:0 1 auto;font-size:12px;white-space:nowrap}
 .bg-list .none{padding:12px 0;color:var(--muted);font-size:14px}
 .bg-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bg-add input{flex:1 1 200px;max-width:320px}
@@ -883,7 +884,9 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 .rv-top{overflow-wrap:anywhere}
 .tile.warn b{color:var(--accent)}
 #byMonths tr[data-bym]{cursor:pointer}
-#byMonths tr.on,#byList tr.on{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+#byMonths tr.on,#byList tr.on,#lbMonths tr.on{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+#lbMonths tr[data-lgm]{cursor:pointer}
+#lbMonths s.lg-off{color:var(--muted);text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
 .jv-co b{color:var(--fg)}
 .es-card .wg-head{gap:6px 8px}
 .es-card .wg-name{font-size:15px;font-weight:700;color:var(--fg)}
@@ -1663,14 +1666,25 @@ tbody tr:hover{background:var(--bg)}
   </section>
 
   <section id="view-lab" class="view" hidden>
-    <!-- 시공비: 시공 인건비 + 추가 투입 인건비(현장에 적은 것, 없으면 일정 × 일당 자동). 기간 · 기준 달은 손익과 같음 -->
+    <!-- 시공비: 달마다 팀장별로 적은 금액(expenses cat '시공비')이 있으면 그 합계, 없으면 시공 인건비 + 추가 투입 인건비(현장에 적은 것, 없으면 일정 × 일당 자동). 손익과 같음 -->
     <div class="filters"><select id="lb-y" aria-label="연도"></select><select id="lb-m" aria-label="월"><option value="0">1년 전체</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select></div>
     <div class="tiles" id="lbTiles"></div>
     <div id="lbMonthsBox" class="view">
-      <h3>월별 시공비</h3>
-      <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num d-only">현장</th><th class="num">시공 인건비</th><th class="num">추가 투입</th><th class="num">시공비</th><th class="num">매출 대비</th><th></th></tr></thead><tbody id="lbMonths"></tbody></table></div>
+      <h3>월별 시공비 <span class="hint">달을 누르면 그 달 팀장별 금액을 적어요</span></h3>
+      <div class="tbl stack two"><table><thead><tr><th>월</th><th class="num d-only">현장</th><th class="num">팀장별로 적은 금액</th><th class="num">일당 · 현장 계산</th><th class="num">시공비 (손익)</th><th class="num">매출 대비</th><th></th></tr></thead><tbody id="lbMonths"></tbody></table></div>
     </div>
-    <h3>현장별 시공비</h3>
+    <h3 id="lgTitle">시공비 적기</h3>
+    <div class="ex-form bg-form" id="lg-form">
+      <div class="bg-top"><label>달<input type="month" id="lg-month"></label><span class="bg-sum" id="lgSum"></span></div>
+      <ul class="bg-list" id="lgList"></ul>
+      <div class="err" id="lg-err" hidden></div>
+      <div class="ex-btns"><button class="btn sm" type="button" id="lg-save">저장</button><span class="cd-ok" id="lg-ok" hidden></span></div>
+      <div class="bg-add"><input id="lg-new" list="lgSugg" maxlength="30" autocomplete="off" placeholder="팀장 이름 (예: 박광용)" aria-label="새 팀장 이름"><button class="btn ghost sm" type="button" id="lg-addBtn">+ 팀장 넣기</button></div>
+      <datalist id="lgSugg"></datalist>
+      <div class="bg-sugg" id="lgSuggBox" hidden></div>
+      <p class="hint" style="margin:0">팀장을 목록에 올려 두면 달마다 팀장별로 그 달 시공비만 적고 <b>저장</b>하면 돼요(칸에서 엔터를 누르면 다음 칸으로). 한 달에 한 명이라도 적으면 손익의 그 달 시공비는 <b>적은 금액 합계</b>로 바뀌고, 그 달 일당 자동 계산은 빠져요(두 번 더해지지 않게). 그 달에 일한 팀장은 모두 적어 주세요. 칸 옆 회색 글씨는 그 팀장 본인의 그 달 일당 계산이에요(참고). 금액을 지우고 저장하면 그 달 금액이 지워지고, <b>빼기</b>는 목록에서만 빼요.</p>
+    </div>
+    <h3>현장별 시공비 <span class="hint" id="lbJobsHint"></span></h3>
     <div class="tbl stack two"><table><thead><tr><th>현장</th><th class="d-only">기준 달</th><th class="num">시공 인건비</th><th class="num">추가 투입</th><th class="num">시공비</th><th class="num">매출 대비</th></tr></thead><tbody id="lbJobs"></tbody></table></div>
     <div id="lbCrewBox" class="view">
       <h3>시공자별 <span class="hint">일한 날 기준 · 시공자 정산과 같은 금액</span></h3>
