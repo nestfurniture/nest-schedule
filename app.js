@@ -817,7 +817,8 @@ const isJap=x=>JAP_CATS.includes(x.cat),japName=c=>String(c||"").replace(/^잡�
 const EXP_FIX=["임대료","급여·4대보험","세금·공과금","통신·사무","차량·유류","공구·장비","광고·홍보","수수료·기타"],EXP_OLD=["소모품","식대·복리후생"];
 const EXP_CATS=[BUY_EXP,...EXP_FIX,...EXP_OLD,...JAP_CATS];
 /* 시공비를 팀장별로 직접 적기 (2026-12-22): 매입처처럼 달마다 팀장 이름별 금액. expenses 표에 cat '시공비', day = 그 달 1일, note = 팀장 이름.
-   팀장 목록 = 금액 0 · 매달(repeat) · note = 이름인 줄(isLmark). 한 달에 하나라도 적으면 손익의 그 달 시공비 = 적은 합계(일당 자동 계산 대신) */
+   팀장 목록 = 금액 0 · 매달(repeat) · note = 이름인 줄(isLmark). 월별 · 연 시공비와 손익의 시공비 = 팀장별로 적은 금액 합계만(사장님 요청).
+   일당 자동 계산 · 현장에 적은 인건비는 현장 원가에만 쓰고 손익 시공비에는 안 넣음 */
 const LAB_EXP="시공비";
 /* 통장 내역에서 고르는 항목: 예전 항목은 빼고 */
 const EXP_PICK=[BUY_EXP,...EXP_FIX,...JAP_CATS];
@@ -831,10 +832,10 @@ const expSum=(yms,only)=>expenses.reduce((a,x)=>only&&expKind(x)!==only?a:a+x.am
 const yearMonths=y=>[...Array(12)].map((_,k)=>`${y}-${pad(k+1)}`);
 const EXP_ETC=[...EXP_FIX,...EXP_OLD];
 const isLmark=x=>x.cat===LAB_EXP&&x.repeat&&!x.amount;
-/* 그 달 시공비: 팀장별로 적은 달은 그 합계, 아니면 현장 인건비(현장에 적은 것 또는 일정 × 일당). js = 그 달을 기준 달로 하는 현장을 고를 목록 */
+/* 그 달 시공비 = 팀장별로 적은 금액 합계. labMiss = 매출(계약금액)은 있는데 시공비를 안 적은 달(이번 달까지). js = 현장 목록 */
 const labDirect=ym=>expSum([ym],"lab");
-const labJobs=(ym,js)=>js.filter(j=>jobMonth(j)===ym).reduce((a,j)=>a+jobLabor(j),0);
-const labMonth=(ym,js)=>{const d=labDirect(ym);return d>0?d:labJobs(ym,js);};
+const labMiss=(yms,js)=>yms.filter(ym=>ym<=curYM()&&!labDirect(ym)&&js.some(j=>jobMonth(j)===ym&&moneyOf(j.id).contract.amount>0));
+const moList=(list,max=3)=>list.length>max?`${list.slice(0,max).map(moL).join(", ")} 등 ${list.length}개월`:list.map(moL).join(", ");
 const normExp=r=>({id:r.id,day:String(r.day||"").slice(0,10),cat:r.cat||"수수료·기타",amount:+r.amount||0,note:r.note||"",repeat:!!r.repeat,until:r.until||"",...(r.bank_id?{bank_id:String(r.bank_id)}:{})});
 function renderSales(){
   const counted=jobs.filter(j=>moneyOf(j.id).contract.amount>0||jobCosts(j).length>0);
@@ -845,14 +846,15 @@ function renderSales(){
   const sel=counted.filter(inPer),undated=counted.filter(j=>!jobMonth(j)).length;
   const rev=a=>a.reduce((s,j)=>s+moneyOf(j.id).contract.amount,0),buy=a=>a.reduce((s,j)=>s+jobBuy(j),0);
   const cashIn=list=>jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&list.includes((p.paidOn||"").slice(0,7))).reduce((a,p)=>a+p.amount,0),0);
-  const labP=list=>list.reduce((a,ym)=>a+labMonth(ym,counted),0),DL=expSum(yms,"lab");
+  const labP=list=>expSum(list,"lab"),miss=labMiss(yms,counted);
   const EB=expSum(yms,"buy"),R=rev(sel),B=buy(sel)+EB,L=labP(yms),C=B+L,E=expSum(yms,"etc"),J=expSum(yms,"jap"),P=R-C-E-J;
   const ofR=(v,t="")=>R?`<small class="ofr">매출의 <em>${pct(v,R)}</em>${t}</small>`:"";
   $("saTiles").innerHTML=`<div class="tile"><small>매출</small><b>${won(R)}</b><small>현장 ${sel.length}곳 · 부가세 뺀 금액</small></div><div class="tile"><small>매입</small><b>${won(B)}</b>${ofR(B)}<small>${EB?`매입 탭에 적은 ${won(EB)} 포함`:"자재·외주·운반"} · <button class="linkish" type="button" data-tab="buy">매입 보기</button></small></div>
-    <div class="tile"><small>시공비</small><b>${won(L)}</b>${ofR(L)}<small>${DL?`팀장별로 적은 ${won(DL)} 포함`:"시공·추가 투입 인건비"} · <button class="linkish" type="button" data-tab="lab">시공비 보기</button></small></div>
+    <div class="tile"><small>시공비</small><b>${won(L)}</b>${ofR(L)}<small>팀장별로 적은 금액 · <button class="linkish" type="button" data-tab="lab">시공비 보기</button></small></div>
     <div class="tile"><small>회사 지출 (고정비)</small><b>${won(E)}</b>${ofR(E)}<small><button class="linkish" type="button" data-tab="exp">회사 지출 보기</button></small></div>
     <div class="tile"><small>잡비</small><b>${won(J)}</b>${ofR(J)}<small><button class="linkish" type="button" data-tab="jap">잡비 보기</button></small></div><div class="tile ${P<0?"bad":""}"><small>순이익</small><b>${won(P)}</b>${ofR(P," (이익률)")}</div>
-    <div class="tile"><small>실제 들어온 돈 (입금)</small><b>${won(cashIn(yms))}</b></div>`;
+    <div class="tile"><small>실제 들어온 돈 (입금)</small><b>${won(cashIn(yms))}</b></div>
+    ${miss.length?`<div class="tile warn"><small>시공비 안 적은 달</small><b>${miss.length}개월</b><small>${moList(miss)} · 매출은 있는데 시공비가 0원이라 순이익이 커 보여요 · <button class="linkish" type="button" data-lgto="${miss[miss.length-1]}">시공비 적기</button></small></div>`:""}`;
   $("saMix").hidden=!R;
   if(R){const parts=[["b","매입",B],["l","시공비",L],["e","회사 지출",E],["j","잡비",J],["p","순이익",Math.max(P,0)]],tot=Math.max(R,C+E+J);
     $("saMix").innerHTML=`<div class="mix-h"><small>매출 대비 비율 (매출 ${won(R)} = 100%)</small></div>
@@ -861,25 +863,27 @@ function renderSales(){
       ${P<0?`<small class="neg">비용이 매출보다 ${won(-P)} 많아요.</small>`:""}`;}
   $("saYearsBox").hidden=!!salesM;$("saMonthsBox").hidden=!!salesM;
   const pc=(v,r)=>r&&v?`<small class="pc">${pct(v,r)}</small>`:"";
-  const row=(label,attr,n,r,b,l,e,jp,max)=>{const c=b+l,p=r-c-e-jp,any=r||c||e||jp;
-    return`<tr ${attr} tabindex="0" class="${any?"":"zero"}"><td class="job"><b>${label}</b>${n?`<small class="m-only">${n}곳</small>`:""}</td><td class="num d-only">${n||""}</td><td class="num" data-l="매출">${r?won(r):"—"}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${l?won(l):"—"}${pc(l,r)}</td><td class="num" data-l="회사 지출">${e?won(e):"—"}${pc(e,r)}</td><td class="num" data-l="잡비">${jp?won(jp):"—"}${pc(jp,r)}</td><td class="num ${p<0?"neg":""}" data-l="순이익">${any?won(p):"—"}${pc(p,r)}</td><td class="barcell">${bar(r,max)}${bar(c+e+jp,max,"cost")}</td></tr>`;};
+  const row=(label,attr,n,r,b,l,e,jp,max,ms=0)=>{const c=b+l,p=r-c-e-jp,any=r||c||e||jp;
+    return`<tr ${attr} tabindex="0" class="${any?"":"zero"}"><td class="job"><b>${label}</b>${n?`<small class="m-only">${n}곳</small>`:""}</td><td class="num d-only">${n||""}</td><td class="num" data-l="매출">${r?won(r):"—"}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${l?won(l):ms?"":"—"}${ms?` <span class="tag wait" title="시공비 탭에서 팀장별로 적어 주세요">${ms>1?`${ms}개월 `:""}안 적음</span>`:""}${pc(l,r)}</td><td class="num" data-l="회사 지출">${e?won(e):"—"}${pc(e,r)}</td><td class="num" data-l="잡비">${jp?won(jp):"—"}${pc(jp,r)}</td><td class="num ${p<0?"neg":""}" data-l="순이익">${any?won(p):"—"}${pc(p,r)}</td><td class="barcell">${bar(r,max)}${bar(c+e+jp,max,"cost")}</td></tr>`;};
   if(!salesM){
     const ys=[...years].sort((a,b)=>a-b).map(y=>{const ym=yearMonths(y),js=counted.filter(j=>ym.includes(jobMonth(j)));return{y,n:js.length,r:rev(js),b:buy(js)+expSum(ym,"buy"),l:labP(ym),e:expSum(ym,"etc"),j:expSum(ym,"jap")};});
     const ymax=Math.max(1,...ys.map(x=>Math.max(x.r,x.b+x.l+x.e+x.j)));
-    $("saYears").innerHTML=ys.map(x=>row(`${x.y}년`,`data-year="${x.y}"`,x.n,x.r,x.b,x.l,x.e,x.j,ymax)).join("");
-    const months=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{k:k+1,n:js.length,r:rev(js),b:buy(js)+expSum([ym],"buy"),l:labP([ym]),e:expSum([ym],"etc"),j:expSum([ym],"jap")};});
+    $("saYears").innerHTML=ys.map(x=>row(`${x.y}년`,`data-year="${x.y}"`,x.n,x.r,x.b,x.l,x.e,x.j,ymax,labMiss(yearMonths(x.y),counted).length)).join("");
+    const months=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);return{k:k+1,ms:labMiss([ym],counted).length,n:js.length,r:rev(js),b:buy(js)+expSum([ym],"buy"),l:labP([ym]),e:expSum([ym],"etc"),j:expSum([ym],"jap")};});
     const max=Math.max(1,...months.map(x=>Math.max(x.r,x.b+x.l+x.e+x.j)));
-    $("saMonths").innerHTML=months.map(x=>row(`${x.k}월`,`data-month="${x.k}"`,x.n,x.r,x.b,x.l,x.e,x.j,max)).join("");}
+    $("saMonths").innerHTML=months.map(x=>row(`${x.k}월`,`data-month="${x.k}"`,x.n,x.r,x.b,x.l,x.e,x.j,max,x.ms)).join("");}
   $("saJobs").innerHTML=sel.length?[...sel].sort((a,b)=>jobMonth(a).localeCompare(jobMonth(b))).map(j=>{const m=moneyOf(j.id),r=m.contract.amount,b=jobBuy(j),l=jobLabor(j),c=b+l,auto=autoCosts(j,m).length;
     return`<tr data-j="${esc(j.id)}" tabindex="0"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small><small class="m-only">${sub(j)?" · ":""}${+jobMonth(j).slice(5)}월 기준</small></td><td class="d-only"><span class="d">${+jobMonth(j).slice(5)}월</span></td><td class="num" data-l="매출">${won(r)}</td><td class="num" data-l="매입">${b?won(b):"—"}${pc(b,r)}</td><td class="num" data-l="시공비">${won(l)}${auto?` <span class="tag wait" title="시공 인건비를 일정 × 일당으로 자동 계산">자동</span>`:!l?` <span class="tag wait">미입력</span>`:""}${pc(l,r)}</td><td class="num ${r-c<0?"neg":""}" data-l="현장 이익">${won(r-c)}${pc(r-c,r)}</td></tr>`}).join("")
     :`<tr><td colspan="6" class="hint">이 기간에 계약금액이나 매입·시공비를 넣은 현장이 없어요.</td></tr>`;
-  const LAB_ROW="팀장별로 적은 시공비",selA=sel.filter(j=>!(labDirect(jobMonth(j))>0));
-  const cats=COST_CATS.map(c=>({c,v:(LABOR_CATS.includes(c)?selA:sel).reduce((s,j)=>s+jobCosts(j).filter(x=>x.cat===c).reduce((a,x)=>a+x.amount,0),0)})).concat([{c:`${BUY_EXP} (매입 탭)`,v:EB},{c:LAB_ROW,v:DL}]).filter(x=>x.v);
+  /* 구성: 매입 = 현장 매입 항목별 + 매입 탭, 시공비 = 팀장별 */
+  const cats=COST_CATS.filter(c=>!LABOR_CATS.includes(c)).map(c=>({c,v:sel.reduce((s,j)=>s+jobCosts(j).filter(x=>x.cat===c).reduce((a,x)=>a+x.amount,0),0)})).concat([{c:`${BUY_EXP} (매입 탭)`,v:EB}]).filter(x=>x.v);
+  const labBy={};labEnt().forEach(x=>{const n=yms.filter(m=>expIn(x,m)).length,k=x.note.trim()||"이름 없음";if(n&&x.amount)labBy[k]=(labBy[k]||0)+x.amount*n;});
+  const labRows=Object.entries(labBy).map(([n,v])=>({c:`${n} (팀장)`,v})).sort((a,b)=>b.v-a.v||koSort(a.c,b.c));
   const catRows=(list,tot,head)=>list.length?`<tr class="grp"><td><b>${head}</b></td><td class="num"><b>${won(tot)}</b></td><td class="num">${pct(tot,R)}</td><td class="barcell">${bar(tot,R)}</td></tr>`+list.map(x=>`<tr><td>${esc(x.c)}</td><td class="num">${won(x.v)}</td><td class="num">${pct(x.v,R)}</td><td class="barcell">${bar(x.v,R,"cost")}</td></tr>`).join(""):"";
-  $("saCosts").innerHTML=cats.length?catRows(cats.filter(x=>!LABOR_CATS.includes(x.c)&&x.c!==LAB_ROW),B,"매입")+catRows(cats.filter(x=>LABOR_CATS.includes(x.c)||x.c===LAB_ROW),L,"시공비")
+  $("saCosts").innerHTML=cats.length||labRows.length?catRows(cats,B,"매입")+catRows(labRows,L,"시공비")
     :`<tr><td colspan="4" class="hint">매입·시공비 기록이 없어요.</td></tr>`;
-  renderExpenses(yms,E);renderRev(sel,R);renderBuy(counted);renderLab(counted,sel,yms,R);renderJap(yms,J,R);
-  $("saNote").textContent=`매입·시공비·회사 지출·잡비·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 매입 탭에 한 달에 한 번 적은 돈), 시공비는 시공 인건비와 추가 투입 인건비예요. 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 시공비 탭에서 팀장별로 금액을 적은 달은 그 합계가 그 달 시공비가 되고(일당 자동 계산은 빠짐), 현장별 표의 시공비는 현장 기준 계산이라 참고예요. 회사 지출은 임대료·급여 같은 고정비이고, 잡비는 잡비 탭에서 카드·통장 엑셀로 골라 넣은 식대·주유 같은 비용이에요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 회사 지출·잡비는 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
+  renderExpenses(yms,E);renderRev(sel,R);renderBuy(counted);renderLab(counted);renderJap(yms,J,R);
+  $("saNote").textContent=`매입·시공비·회사 지출·잡비·순이익 밑의 %는 그 기간 매출에 대한 비율이에요(매출 100원 중 몇 원인지). 매출은 계약금액이에요(부가세 별도 계약은 부가세를 뺀 금액). 매입은 자재비·외주·가공·운반 등이고(현장 매입 + 매입 탭에 한 달에 한 번 적은 돈), 시공비는 시공비 탭에서 팀장별로 적은 금액 합계예요(안 적은 달은 0원이라 그 달 순이익이 커 보여요). 현장 매입을 안 적은 현장은 현장별 표의 현장 이익에 자재비가 빠져 있어요. 현장별 표의 시공비는 현장에 적은 인건비 또는 일정 × 일당 계산이라 참고예요. 회사 지출은 임대료·급여 같은 고정비이고, 잡비는 잡비 탭에서 카드·통장 엑셀로 골라 넣은 식대·주유 같은 비용이에요. 현장 매출·매입·시공비의 기준 달은 시공을 시작한 달이고(10월 30일 시작이면 10월), 시공일이 없으면 계약일 기준이에요. 회사 지출·잡비는 쓴 날의 달에 들어가고, 매달 반복 지출은 이번 달까지만 셉니다.${pay08&&Object.keys(wage.rates.day).length?" 현장별 표에서 시공 인건비를 직접 적지 않은 현장은 정산 › 시공자 정산의 일당 × 시공일로 자동 계산해요.":""}${undated?` 시공일·계약일이 모두 없는 현장 ${undated}곳은 빠져 있어요.`:""}`;
 }
 function renderExpenses(yms,E){
   $("exUpdate").hidden=pay09;$("exBody").hidden=!pay09;$("exFilt").hidden=!pay09;if(!pay09)return;
@@ -929,51 +933,34 @@ document.addEventListener("click",e=>{const r=e.target.closest("[data-year]");if
 ["sa","ex","rv","by","lb","jp"].forEach(k=>{$(k+"-y").onchange=e=>{salesY=+e.target.value;renderSales()};if($(k+"-m"))$(k+"-m").onchange=e=>{salesM=+e.target.value;renderSales()};});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-month]");if(r){salesM=+r.dataset.month;renderSales();}});
 
-/* 03 매출 · 매입 › 시공비 (2026-12-22): 달마다 팀장별로 적은 금액(LAB_EXP)이 있으면 그 합계, 없으면 현장 인건비
-   (시공 인건비 + 추가 투입 인건비: 현장에 직접 적은 것, 없으면 일정 × 일당 자동 autoCosts). 손익과 같은 labMonth. 아래 시공자별은 일한 날 기준(시공자 정산과 같은 돈) */
+/* 03 매출 · 매입 › 시공비 (2026-12-22, 사장님이 정한 구성): 위 카드 = 시공비 (그 해) · 시공 인건비 (그 달) · 추가 투입 인건비 (그 달 · 마감),
+   아래 = 월별 시공비 표, 그 아래 = 팀장별 금액 적기(renderLg). 월별 · 연 시공비 = 팀장별로 적은 금액 합계(손익과 같음).
+   추가 투입 인건비 = 그 달에 시공을 시작한 현장의 마감 추가 인원 인건비(현장에 적은 것, 없으면 추가 인원 × 1인 일당). 참고로만 보여 주고 합계엔 안 넣음 */
 const labOf=j=>{const c=jobCosts(j).filter(isLabor),s=k=>c.filter(x=>x.cat===k).reduce((a,x)=>a+x.amount,0);
   return{crew:s("시공 인건비"),extra:s("추가 투입 인건비"),auto:c.some(x=>x.auto),ac:c.some(x=>x.auto&&x.cat==="시공 인건비"),ax:c.some(x=>x.auto&&x.cat==="추가 투입 인건비")};};
-function renderLab(counted,sel,yms,R){
-  const per=salesM?`${salesY}년 ${salesM}월`:`${salesY}년`,amt=j=>moneyOf(j.id).contract.amount;
-  const rows=sel.map(j=>{const o=labOf(j);return{j,...o,t:o.crew+o.extra,r:amt(j)};});
-  const JL=rows.reduce((a,o)=>a+o.t,0),LC=rows.reduce((a,o)=>a+o.crew,0),LX=rows.reduce((a,o)=>a+o.extra,0);
-  const D=expSum(yms,"lab"),repl=yms.filter(ym=>labDirect(ym)>0),L=yms.reduce((a,ym)=>a+labMonth(ym,counted),0);
-  const miss=[...new Set(sel.flatMap(j=>[...laborOf(j).miss]))].sort(koSort),noL=rows.filter(o=>!o.t&&o.r>0);
-  const ofR=v=>R&&v?`<small class="ofr">매출의 <em>${pct(v,R)}</em></small>`:"";
-  const mL=list=>list.map(ym=>moL(ym)).join(", ");
-  $("lbTiles").innerHTML=`<div class="tile"><small>시공비 (${per}) · 손익에 들어가는 돈</small><b>${won(L)}</b>${ofR(L)}<small>${!repl.length?"일당 · 현장 인건비로 계산":repl.length===yms.length?"팀장별로 적은 금액":`${mL(repl)}은 팀장별로 적은 금액`}</small></div>
-    <div class="tile"><small>팀장별로 적은 시공비</small><b>${D?won(D):"아직 안 적음"}</b><small>${D?`${mL(repl)}`:`<button class="linkish" type="button" data-lgm="${lgMonth()}">${moL(lgMonth())} 적기</button>`}</small></div>
-    <div class="tile"><small>일당 · 현장 인건비 계산</small><b>${won(JL)}</b><small>${repl.length?"팀장별로 적은 달은 손익에 안 들어가요 (참고)":`시공 ${won(LC)} · 추가 투입 ${won(LX)}`}</small></div>
-    ${miss.length?`<div class="tile warn"><small>일당 안 정한 시공자</small><b>${miss.length}명</b><small>${esc(miss.slice(0,4).join(", "))}${miss.length>4?" 등":""} · <button class="linkish" type="button" data-tab="wage">일당 넣기</button></small></div>`
-      :noL.length&&!repl.length?`<div class="tile warn"><small>시공비가 0원인 현장</small><b>${noL.length}곳</b><small>계약금액은 있는데 시공비가 없어요</small></div>`:""}`;
+const labNames=ym=>new Set(labEnt().filter(x=>x.amount&&x.day.slice(0,7)===ym).map(x=>x.note.trim())).size;
+function renderLab(counted){
+  const gm=lgMonth(),Y=salesY,yAll=yearMonths(Y),amt=j=>moneyOf(j.id).contract.amount,revOf=list=>counted.filter(j=>list.includes(jobMonth(j))).reduce((a,j)=>a+amt(j),0);
+  const LY=expSum(yAll,"lab"),RY=revOf(yAll),LM=labDirect(gm),RM=revOf([gm]),nM=labNames(gm),missY=labMiss(yAll,counted),missM=labMiss([gm],counted).length>0;
+  const xj=counted.filter(j=>jobMonth(j)===gm).map(j=>({x:labOf(j).extra,n:extraSum(j)})),XM=xj.reduce((a,o)=>a+o.x,0),XN=xj.reduce((a,o)=>a+o.n,0);
+  const ofR=(v,r)=>r&&v?`<small class="ofr">매출의 <em>${pct(v,r)}</em></small>`:"";
+  $("lbTiles").innerHTML=`<div class="tile"><small>시공비 (${Y}년)</small><b>${won(LY)}</b>${ofR(LY,RY)}<small>${missY.length?`팀장별로 적은 금액 합계 · <span class="neg">${moList(missY)} 안 적음</span>`:"팀장별로 적은 금액 합계"}</small></div>
+    <div class="tile${missM?" warn":""}"><small>시공 인건비 (${moL(gm)})</small><b>${LM?won(LM):"아직 안 적음"}</b>${ofR(LM,RM)}<small>${LM?`팀장 ${nM}명`:`<button class="linkish" type="button" data-lgm="${gm}">아래에서 팀장별로 적기</button>`}</small></div>
+    <div class="tile"><small>추가 투입 인건비 (${moL(gm)} · 마감)</small><b>${won(XM)}</b><small>${XN?`마감 추가 인원 ${XN}명 · `:""}시공비 합계엔 안 들어가요</small></div>`;
   $("lbMonthsBox").hidden=!!salesM;
-  if(!salesM){const gm=lgMonth(),ms=yearMonths(salesY).map((ym,k)=>{const js=counted.filter(j=>jobMonth(j)===ym);
-      return{ym,k:k+1,n:js.filter(j=>jobLabor(j)).length,d:labDirect(ym),c:labJobs(ym,counted),t:labMonth(ym,counted),r:js.reduce((a,j)=>a+amt(j),0)};});
-    const max=Math.max(1,...ms.map(m=>m.t));
-    $("lbMonths").innerHTML=ms.map(m=>`<tr data-lgm="${m.ym}" tabindex="0" class="${m.t||m.d||m.ym===gm?"":"zero"}${m.ym===gm?" on":""}"><td class="job"><b>${m.k}월</b>${m.n?`<small class="m-only">${m.n}곳</small>`:""}</td><td class="num d-only">${m.n||""}</td><td class="num" data-l="팀장별로 적은 금액">${m.d?won(m.d):"—"}</td><td class="num" data-l="일당 · 현장 계산">${!m.c?"—":m.d?`<s class="lg-off">${won(m.c)}</s> <small class="hint">안 씀</small>`:won(m.c)}</td><td class="num" data-l="시공비"><b>${m.t?won(m.t):"—"}</b></td><td class="num" data-l="매출 대비">${m.r&&m.t?pct(m.t,m.r):"—"}</td><td class="barcell">${bar(m.t,max,"cost")}</td></tr>`).join("");}
-  renderLg(lgMonth());
-  const shown=rows.filter(o=>o.t||o.r).sort((a,b)=>jobMonth(a.j).localeCompare(jobMonth(b.j))||a.j.name.localeCompare(b.j.name,"ko"));
-  $("lbJobsHint").textContent=repl.length?`${mL(repl)}은 팀장별로 적은 금액이 손익에 들어가서, 그 달 현장의 시공비는 참고예요.`:"";
-  $("lbJobs").innerHTML=shown.length?shown.map(o=>{const m=+jobMonth(o.j).slice(5);
-    return`<tr data-j="${esc(o.j.id)}" tabindex="0"><td class="job"><b>${esc(o.j.name)}</b><small>${sub(o.j)}</small><small class="m-only">${sub(o.j)?" · ":""}${m}월 기준</small></td><td class="d-only"><span class="d">${m}월</span></td><td class="num" data-l="시공 인건비">${o.crew?won(o.crew):"—"}${o.ac?` <span class="tag wait" title="일정 × 일당으로 자동 계산">자동</span>`:""}</td><td class="num" data-l="추가 투입">${o.extra?won(o.extra):"—"}${o.ax?` <span class="tag wait" title="추가 인원 × 1인 일당으로 자동 계산">자동</span>`:""}</td><td class="num" data-l="시공비">${o.t?`<b>${won(o.t)}</b>`:`<span class="tag wait">미입력</span>`}</td><td class="num" data-l="매출 대비">${o.r&&o.t?pct(o.t,o.r):"—"}</td></tr>`;}).join("")
-    :`<tr><td colspan="6" class="hint">이 기간에 시공비나 계약금액이 있는 현장이 없어요.</td></tr>`;
-  /* 시공자별: 시공자 정산(wageMonth)을 고른 기간의 달마다 더함. 일한 날 기준이라 위(시공 시작한 달 기준)와 조금 다를 수 있음 */
-  $("lbCrewBox").hidden=!pay08;
-  if(pay08){const by={};let xp=0,xv=0,xpaid=0,xmiss=false;
-    yms.forEach(ym=>{const W=wageMonth(+ym.slice(0,4),+ym.slice(5,7));
-      W.people.forEach(p=>{const o=by[p.n]??={n:p.n,d:0,v:0,paid:0,miss:false},v=shownPay(p);o.d+=p.days+p.as+p.offN;if(v===null)o.miss=true;else{o.v+=v;if(p.paid)o.paid+=v;}});
-      const x=W.extra;if(x.people||x.paid){const v=x.paid&&x.snap?+x.snap.total||0:x.total;xp+=x.people;if(v===null)xmiss=true;else{xv+=v;if(x.paid)xpaid+=v;}}});
-    const list=Object.values(by).sort((a,b)=>b.v-a.v||b.d-a.d||koSort(a.n,b.n));
-    const tr=(name,d,v,miss,paid)=>`<tr><td class="job"><b>${name}</b></td><td class="num" data-l="일한 날">${d}</td><td class="num" data-l="금액">${won(v)}${miss?` <span class="tag late">일당 미입력</span>`:""}</td><td class="num" data-l="지급 완료">${paid?won(paid):"—"}${paid&&paid>=v&&!miss?` <span class="tag ok">다 줌</span>`:""}</td></tr>`;
-    $("lbCrew").innerHTML=list.length||xp?list.map(o=>tr(esc(o.n),`${o.d}일`,o.v,o.miss,o.paid)).join("")+(xp?tr("마감 추가 투입",`${xp}명`,xv,xmiss,xpaid):"")
-      :`<tr><td colspan="4" class="hint">이 기간에 시공자가 잡힌 일정이 없어요.</td></tr>`;}
-  $("lbNote").innerHTML=`손익의 시공비는 달마다 정해져요. <b>팀장별로 금액을 적은 달</b>은 적은 금액 합계가 그 달 시공비이고, 그 달의 일당 자동 계산 · 현장에 적은 인건비는 빼요(두 번 더해지지 않게). <b>안 적은 달</b>은 지금처럼 현장 정산에 적은 인건비, 없으면 일정 × 일당(시공자가 등록한 날은 그 금액)으로 계산해요. 현장 기준 달은 시공을 시작한 달이에요. 시공자에게 줄 돈과 지급 완료 체크는 <button class="linkish" type="button" data-tab="wage">04 수금 · 지급 › 시공자 정산</button>에서 해요.`;}
+  if(!salesM){const ms=yAll.map((ym,k)=>({ym,k:k+1,n:labNames(ym),t:labDirect(ym),r:revOf([ym]),miss:missY.includes(ym)})),max=Math.max(1,...ms.map(m=>m.t));
+    $("lbMonths").innerHTML=ms.map(m=>`<tr data-lgm="${m.ym}" tabindex="0" class="${m.t||m.miss||m.ym===gm?"":"zero"}${m.ym===gm?" on":""}"><td class="job"><b>${m.k}월</b>${m.n?`<small class="m-only">팀장 ${m.n}명</small>`:""}</td><td class="num d-only">${m.n?`${m.n}명`:""}</td><td class="num" data-l="시공비">${m.t?`<b>${won(m.t)}</b>`:m.miss?`<span class="tag wait">안 적음</span>`:"—"}</td><td class="num" data-l="매출 대비">${m.r&&m.t?pct(m.t,m.r):"—"}</td><td class="barcell">${bar(m.t,max,"cost")}</td></tr>`).join("");}
+  renderLg(gm);
+  $("lbNote").innerHTML=`월별 · 연 시공비는 <b>팀장별로 적은 금액 합계</b>예요. 손익의 시공비도 같은 금액이라, 안 적은 달은 시공비가 0원이 되어 그 달 순이익이 커 보여요. 일한 달은 꼭 적어 주세요. 일당 자동 계산과 현장에 적은 인건비는 합계에 안 들어가고, 팀장 칸 옆 회색 글씨로만 보여요(참고). 추가 투입 인건비(마감)는 그 달에 시공을 시작한 현장의 마감 추가 인원 인건비예요(현장에 적은 금액, 없으면 추가 인원 × 1인 일당). 이것도 시공비 합계엔 안 들어가니, 팀장에게 같이 줬다면 그 팀장 금액에 넣어 주세요. 시공자에게 줄 돈과 지급 완료 체크는 <button class="linkish" type="button" data-tab="wage">04 수금 · 지급 › 시공자 정산</button>에서 해요.`;}
 /* 시공비 적기: 매입처처럼 팀장 목록 + 달마다 금액. 고친 칸만 저장, 금액을 지우고 저장하면 그 달 그 팀장 금액이 지워짐. 칸 옆 회색 = 그 팀장의 그 달 일당 계산(참고) */
 let labYm="",lgDraft={},lgMsg="",lgErr="";
 const labEnt=()=>expenses.filter(x=>x.cat===LAB_EXP&&!isLmark(x));
 const labLeads=()=>[...new Set(expenses.filter(isLmark).map(x=>x.note.trim()).filter(Boolean))].sort(koSort);
 const labSugg=()=>{const have=new Set(labLeads());return[...new Set([...CREW,...Object.keys((wage.rates&&wage.rates.day)||{}),...labEnt().map(x=>x.note.trim())])].filter(n=>n&&n.length<=30&&!have.has(n)).sort(koSort);};
-const lgMonth=()=>labYm||(salesM?`${salesY}-${pad(salesM)}`:labEnt().some(x=>x.day.slice(0,7)===prevYM())?curYM():prevYM());
+/* 적는 달: 위에서 한 달을 고르면 그 달, 1년 전체면 표에서 누른 달, 없으면 지난 달(지난 달을 이미 적었으면 이번 달). 고른 해 밖이면 그 해 12월 */
+const lgMonth=()=>{if(salesM)return`${salesY}-${pad(salesM)}`;if(labYm&&+labYm.slice(0,4)===salesY)return labYm;
+  const d=labEnt().some(x=>x.day.slice(0,7)===prevYM())?curYM():prevYM();return +d.slice(0,4)===salesY?d:`${salesY}-12`;};
+const lgGo=ym=>{labYm=ym;salesY=+ym.slice(0,4);if(salesM)salesM=+ym.slice(5,7);};
 const lgEnts=(ym,n)=>labEnt().filter(x=>x.day.slice(0,7)===ym&&x.note.trim()===n);
 const lgCur=(ym,n)=>lgEnts(ym,n).reduce((a,x)=>a+x.amount,0);
 const lgDirty=gm=>Object.keys(lgDraft).filter(k=>k.startsWith(gm+"|")&&toNum(lgDraft[k])!==lgCur(gm,k.slice(gm.length+1))).length;
@@ -984,8 +971,7 @@ function renderLg(gm){
   let W=null;if(pay08)try{W=wageMonth(+gm.slice(0,4),+gm.slice(5,7));}catch(e){W=null;}
   const ref=n=>{const p=W&&W.people.find(x=>x.n===n),v=p?shownPay(p):null;return p&&v?`일당 계산 ${won(v)}`:"";};
   $("lgTitle").textContent=`${+gm.slice(0,4)}년 ${moL(gm)} 시공비 적기`;$("lg-month").value=gm;
-  const auto=labJobs(gm,jobs.filter(j=>moneyOf(j.id).contract.amount>0||jobCosts(j).length>0));
-  $("lgSum").textContent=sum?`적은 합계 ${won(sum)} · 손익에 이 금액이 들어가요`:auto?`안 적으면 일당 · 현장 계산 ${won(auto)}`:"";
+  $("lgSum").textContent=sum?`적은 합계 ${won(sum)} · 이 달 시공비예요`:"아직 안 적었어요 · 안 적으면 이 달 시공비는 0원";
   if(!focusIn){box.dataset.gm=gm;
     box.innerHTML=names.length?names.map(n=>{const v=lgCur(gm,n),key=`${gm}|${n}`,d=lgDraft[key],reg=leads.includes(n),r=ref(n);
       return`<li class="bg-row${d!==undefined&&toNum(d)!==v?" dirty":""}"><span class="bg-n">${esc(n)}${reg?"":` <small class="hint">이 달만</small>`}</span>${r?`<small class="hint lg-ref">${r}</small>`:""}<input class="won bg-amt" inputmode="numeric" data-lgn="${esc(n)}" value="${esc(d!==undefined?d:v?comma(v):"")}" placeholder="0" autocomplete="off" aria-label="${esc(n)} ${moL(gm)} 시공비">${reg?`<button type="button" class="bg-x" data-lgx="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">빼기</button>`:`<button type="button" class="bg-x" data-lgreg="${esc(n)}">목록에 넣기</button>`}</li>`;}).join("")
@@ -1008,7 +994,7 @@ async function saveLg(){const gm=lgMonth(),inputs=[...document.querySelectorAll(
         if(data&&data[0])expenses.push(normExp(data[0]));}
       else for(const x of ents)await bgDel(x);
       delete lgDraft[key];n++;}catch(e){bad++;}}
-  labYm=gm;if(+gm.slice(0,4)!==salesY){salesY=+gm.slice(0,4);salesM=0;}
+  lgGo(gm);
   lgErr=bad?"일부를 저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.":"";lgMsg=bad?"":n?`✓ ${moL(gm)} 시공비 ${n}명을 저장했어요.`:"바뀐 금액이 없어요.";
   renderSales();}
 async function lgReg(list){const have=new Set(labLeads()),add=[...new Set(list.map(n=>String(n||"").trim().slice(0,30)).filter(n=>n&&!have.has(n)))];lgErr="";lgMsg="";
@@ -1022,7 +1008,7 @@ async function lgUnreg(name){lgErr="";lgMsg="";
   catch(e){lgErr="목록에서 빼지 못했어요. 다시 눌러 주세요.";}
   renderSales();}
 $("lg-save").onclick=saveLg;
-$("lg-month").addEventListener("change",e=>{const v=e.target.value;if(!/^\d{4}-\d{2}$/.test(v))return;labYm=v;lgMsg="";lgErr="";if(+v.slice(0,4)!==salesY){salesY=+v.slice(0,4);salesM=0;}renderSales();});
+$("lg-month").addEventListener("change",e=>{const v=e.target.value;if(!/^\d{4}-\d{2}$/.test(v))return;lgGo(v);lgMsg="";lgErr="";renderSales();});
 $("lg-addBtn").onclick=()=>{const v=$("lg-new").value.trim();if(!v){$("lg-new").focus();return;}$("lg-new").value="";lgReg([v]);};
 $("lg-new").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("lg-addBtn").click();}});
 $("view-lab").addEventListener("input",e=>{const el=e.target;if(!el.dataset||el.dataset.lgn===undefined)return;const gm=$("lgList").dataset.gm;lgDraft[`${gm}|${el.dataset.lgn}`]=el.value;lgMsg="";
@@ -1030,10 +1016,12 @@ $("view-lab").addEventListener("input",e=>{const el=e.target;if(!el.dataset||el.
   const dirty=lgDirty(gm);$("lg-save").textContent=dirty?`저장 (${dirty}명)`:"저장";$("lg-ok").hidden=true;});
 $("view-lab").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.lgn!==undefined){e.preventDefault();const all=[...document.querySelectorAll("#lgList [data-lgn]")],k=all.indexOf(e.target);if(all[k+1])all[k+1].focus();else saveLg();}
   else if(e.key==="Enter"){const r=e.target.closest&&e.target.closest("tr[data-lgm]");if(r){e.preventDefault();r.click();}}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-lgto]");if(!b)return;lgGo(b.dataset.lgto);lgMsg="";lgErr="";tab("lab");renderSales();
+  setTimeout(()=>$("lgTitle").scrollIntoView({behavior:"smooth",block:"start"}),60);});
 $("view-lab").addEventListener("click",e=>{const x=e.target.closest("[data-lgx]");if(x){lgUnreg(x.dataset.lgx);return;}
   const g=e.target.closest("[data-lgreg]");if(g){lgReg([g.dataset.lgreg]);return;}
   const m=e.target.closest("[data-lgm]");if(m){const ym=m.dataset.lgm,tile=m.tagName!=="TR";
-    labYm=ym;lgMsg="";lgErr="";renderSales();$("lgTitle").scrollIntoView({behavior:"smooth",block:"start"});
+    lgGo(ym);lgMsg="";lgErr="";renderSales();$("lgTitle").scrollIntoView({behavior:"smooth",block:"start"});
     const f=document.querySelector("#lgList [data-lgn]");if(f&&tile)setTimeout(()=>f.focus({preventScroll:true}),350);}});
 
 /* 03 매출 · 매입 › 잡비 (2026-12-22): 식대·주유·소모품처럼 자잘한 비용. 달마다 카드사·은행에서 받은 이용내역 엑셀을 올리면
@@ -2465,7 +2453,7 @@ function backupSheets(){
     if(bankTx.length){const mb=bankMulti(),BZ=bizMap();sheets.push({name:"통장 내역",cols:[["날짜",12,"d"],["시각",7,"s"],...(mb?[["사업자",10,"s"]]:[]),["계좌",14,"s"],["입출금",7,"s"],["금액",14,"w"],["잔액",14,"w"],["내용",22,"s"],["내용 2",22,"s"],["처리",8,"s"],["어디로",34,"s"]],
       rows:[...bankTx].sort((a,b)=>(a.day+a.at).localeCompare(b.day+b.at)).map(t=>[t.day,t.at,...(mb?[BZ[txCorp(t)]||fmtCorp(txCorp(t))]:[]),acctLbl(t.acct),t.dir==="in"?"입금":"출금",t.amount,t.balance??"",txWho(t),[t.r2,t.r3,t.r4,t.memo].filter(x=>x&&x!==txWho(t)).join(" · "),{new:"확인 전",done:"처리함",skip:"건너뜀"}[t.status],(t.link&&t.link.l)||t.note||""])});}
     const ys=[...new Set([...jobs.map(j=>jobMonth(j).slice(0,4)),...expenses.map(x=>x.day.slice(0,4))].filter(Boolean))].sort(),fin=[];
-    ys.forEach(y=>yearMonths(y).forEach(ym=>{const js=jobs.filter(j=>jobMonth(j)===ym),r=js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0),b=js.reduce((a,j)=>a+jobBuy(j),0)+expSum([ym],"buy"),l=labMonth(ym,jobs),e=expSum([ym],"etc"),jp=expSum([ym],"jap"),p=r-b-l-e-jp;
+    ys.forEach(y=>yearMonths(y).forEach(ym=>{const js=jobs.filter(j=>jobMonth(j)===ym),r=js.reduce((a,j)=>a+moneyOf(j.id).contract.amount,0),b=js.reduce((a,j)=>a+jobBuy(j),0)+expSum([ym],"buy"),l=labDirect(ym),e=expSum([ym],"etc"),jp=expSum([ym],"jap"),p=r-b-l-e-jp;
       const q=v=>r?pct(v,r):"";if(r||b||l||e||jp)fin.push([ym,js.length||"",r,b,l,e,jp,p,q(b),q(l),q(e),q(jp),q(p)]);}));
     if(ests.length){const list2=[...ests].sort((x,y)=>(x.d.date||"").localeCompare(y.d.date||"")||x.d.ver-y.d.ver),jn=id=>(jobs.find(j=>j.id===id)||{}).name||"";
       sheets.push({name:"견적",cols:[["견적번호",14,"s"],["차수",6,"n"],["견적일",12,"d"],["업체",16,"s"],["연락처",14,"s"],["담당",10,"s"],["프로젝트",24,"s"],["현장",20,"s"],["연결된 현장",16,"s"],["부가세",10,"s"],["공급가 합계",14,"w"],["특별 할인",12,"w"],["단수 조정",12,"w"],["부가세 금액",12,"w"],["총 견적금액",14,"w"],["상태",8,"s"],["고객이 연 횟수",8,"n"]],
