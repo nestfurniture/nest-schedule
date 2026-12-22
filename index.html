@@ -1357,7 +1357,10 @@ tbody tr:hover{background:var(--bg)}
         <label class="check"><input type="checkbox" id="f-mdone">실측 완료</label>
       </div>
     </div>
-    <div class="sec" id="sec-flow">
+    <!-- 2026-12-22 사장님: 현장 적는 곳은 현장 정보(주소·출입·담당자·실측·시공 날짜·시공 인원·마감)와 가전 · 체크리스트, 수금만.
+         도면 · 생산, AS, 사진, 도면 · 견적서 파일, 현장 매입 칸은 숨김(지우지 않음: 숨긴 칸도 불러온 값 그대로 다시 저장됨).
+         사진은 현장 보기, 파일은 05 자료 보관, AS는 02 현장 관리 › AS, 도면 확정 · 생산 완료 체크는 현장 보기의 바로 체크에서 -->
+    <div class="sec" id="sec-flow" hidden>
       <h3>도면 · 생산 <span class="hint">달력에는 안 나오고 현장 보기와 오늘 할 일에 나와요</span></h3>
       <div class="grid">
         <label>설계 담당<input id="f-dwby" list="dwByList" placeholder="예: 대표, 외주 디자이너" autocomplete="off"></label>
@@ -1406,13 +1409,13 @@ tbody tr:hover{background:var(--bg)}
       <div id="f-extras" style="display:flex;flex-direction:column;gap:8px"></div>
       <div><button class="btn ghost sm" id="addExtra">+ 추가 투입 기록</button></div>
     </div>
-    <div class="sec">
+    <div class="sec" id="sec-as" hidden>
       <h3>AS</h3>
       <div class="hint">납품 후 AS 방문 일정을 기록하세요. 끝난 AS는 완료에 체크하면 달력에서 흐리게 보여요.</div>
       <div id="f-as" style="display:flex;flex-direction:column;gap:8px"></div>
       <div><button class="btn ghost sm" id="addAs" type="button">+ AS 일정 추가</button></div>
     </div>
-    <div class="sec">
+    <div class="sec" id="sec-ph" hidden>
       <h3>현장 사진</h3>
       <div class="ph-bar">
         <label class="stage">단계<select id="ph-stage"><option>실측</option><option>시공 전</option><option>시공 후</option><option>마감</option><option>AS</option><option>기타</option></select></label>
@@ -1421,7 +1424,7 @@ tbody tr:hover{background:var(--bg)}
       <div id="ph-list"></div>
       <div class="hint">고른 단계로 묶여 보관돼요. 사진을 누르면 크게 보이고, 단계를 바꾸거나 지울 수 있어요. 휴대폰 사진은 자동으로 줄여서 올라가요.</div>
     </div>
-    <div class="sec">
+    <div class="sec" id="sec-files" hidden>
       <h3>도면 · 견적서</h3>
       <div class="filegrp">
         <div class="fg-head"><b>도면</b><span class="fg-btns"><label class="btn ghost sm">파일 올리기<input type="file" multiple class="fpick" data-kind="drawing"></label><label class="btn ghost sm">사진 찍기<input type="file" accept="image/*" capture="environment" class="fpick" data-kind="drawing"></label></span></div>
@@ -1448,7 +1451,7 @@ tbody tr:hover{background:var(--bg)}
       <div class="hint">시공자는 시공을 마치고 링크를 열어 가전별 시방서 확인, 가구 마감, 사진을 체크해서 제출해요. 로그인은 필요 없어요.</div>
     </div>
     <div class="sec admin-only" id="sec-money" hidden>
-      <h3>수금 · 매입 <span class="hint">관리자 계정에만 보여요</span></h3>
+      <h3>수금 <span class="hint">관리자 계정에만 보여요</span></h3>
       <div class="grid">
         <label>계약일<input type="date" id="mo-date"></label>
         <label>계약금액(원)<input class="won" inputmode="numeric" id="mo-amount" placeholder="예: 15,000,000"></label>
@@ -1458,9 +1461,11 @@ tbody tr:hover{background:var(--bg)}
       <div class="hint">계약금·중도금·잔금을 넣고, 들어오면 '입금됨'에 체크하세요. 받을 날을 비워 두면 계약금은 계약일, 중도금은 시공 시작일, 잔금은 시공 끝나는 날로 자동으로 들어가요(시공일이 바뀌면 따라 바뀜). 날짜를 직접 고치면 그 날짜 그대로 둬요.</div>
       <div class="rows" id="mo-pays"></div>
       <div><button class="btn ghost sm" type="button" id="addPay">+ 입금 일정 추가</button></div>
-      <h4>현장 매입 <span class="hint">안 적어도 돼요 · 자재·외주비는 매출 · 매입 › 매입에 월별로 적어도 손익에 들어가요</span></h4>
-      <div class="rows" id="mo-costs"></div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn ghost sm" type="button" id="addCost">+ 매입 항목 추가</button><span class="hint" id="mo-extra-hint"></span></div>
+      <div id="mo-costBox" hidden>
+        <h4>현장 매입 <span class="hint">안 적어도 돼요 · 자재·외주비는 매출 · 매입 › 매입에 월별로 적어도 손익에 들어가요</span></h4>
+        <div class="rows" id="mo-costs"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn ghost sm" type="button" id="addCost">+ 매입 항목 추가</button><span class="hint" id="mo-extra-hint"></span></div>
+      </div>
       <div class="mo-sum" id="mo-sum"></div>
     </div>
     <div class="err" id="f-err" hidden></div>
