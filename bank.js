@@ -28,7 +28,7 @@ async function loadBank(){if(!isAdmin){bankTx=[];return;}
       const ac=g("accts")&&g("accts").data;bankAccts=normAccts(ac);bankXl=ac&&ac.xl&&typeof ac.xl==="object"?ac.xl:{};bankPing=(g("ping")&&g("ping").data)||{};}}
   if(bank12&&!error&&!bankChan)bankChan=sb.channel("nest-bank").on("postgres_changes",{event:"*",schema:"public",table:"bank_tx"},bankReload)
     .on("postgres_changes",{event:"*",schema:"public",table:"bank_kv"},bankReload).subscribe();}
-function bankReload(){clearTimeout(bankRT);bankRT=setTimeout(()=>loadBank().then(()=>{if(isAdmin){renderBank();renderHome();}}),400);}
+function bankReload(){clearTimeout(bankRT);bankRT=setTimeout(()=>loadBank().then(()=>{if(isAdmin){renderBank();renderHome();bankAutoRun();}}),400);}
 function bankReset(){bankTx=[];bank12=true;bank15=true;bankRules=[];bankState=null;bankSt=null;bankStAt=0;bankOpen="";bankMsg="";bankAccts=[];bankXl={};bankPing={};bankX=null;bankAOpen=false;bankADel="";bankKeyOpen=false;bankKeyErr="";bankConnOpen=null;if(bankChan){sb.removeChannel(bankChan);bankChan=null;}}
 
 /* ---------- 서버(bank) 부르기 ---------- */
@@ -100,10 +100,13 @@ function bankCtx(){
   const gave=costList().filter(o=>o.x.paid&&o.x.amount>0).map(o=>({amount:o.x.amount,day:o.x.paidOn||"",l:`${o.x.v||o.x.cat} · ${o.j.name}`}));
   expenses.filter(x=>!x.bank_id&&!x.repeat&&x.amount>0).forEach(x=>gave.push({amount:x.amount,day:x.day,l:`회사 지출 ${x.cat}`}));
   Object.entries(wage.months||{}).forEach(([ym,r])=>Object.entries(r.p||{}).forEach(([n,o])=>{if(o.paid&&o.snap&&+o.snap.total>0)gave.push({amount:+o.snap.total,day:o.paid,l:`시공자 정산 ${n} ${+ym.slice(5)}월`});}));
-  return{pays,vend,wages,paid,gave};}
+  /* 카드 문자로 넣은 잡비: 체크카드라 통장 출금으로도 들어오면 겹침 */
+  const card=expenses.filter(x=>x.bank_id&&isCardBid(x.bank_id)&&x.amount>0).map(x=>({amount:x.amount,day:x.day,l:`카드 문자 잡비 · ${x.note}`}));
+  return{pays,vend,wages,paid,gave,card};}
 const near=(a,b,n=3)=>!!a&&!!b&&Math.abs((new Date(a+"T12:00:00")-new Date(b+"T12:00:00"))/864e5)<=n;
 /* 제안: {t, conf:'high'(이름·금액 맞음 또는 기억한 이름)|'mid'(확인 필요), …} */
 function bankSuggest(t,C){const r=ruleOf(t);
+  if(t.dir==="in"&&isCardTx(t))return{t:"skip",conf:"mid",why:"카드 취소",note:"카드 취소 · 승인한 줄을 찾지 못함"};
   if(t.dir==="in"){
     const ex=C.pays.filter(o=>o.sum===t.amount),named=ex.filter(o=>nameHit(t,custName(o.j)));
     if(named.length===1)return{t:"pay",conf:"high",o:named[0],why:"이름·금액 맞음"};
@@ -125,7 +128,7 @@ function bankSuggest(t,C){const r=ruleOf(t);
   if(vn)return{t:"cost",conf:"mid",rows:[],v:vn[0],why:"거래처 이름만 맞음 (금액 다름)"};
   const wn=C.wages.find(w=>nameHit(t,w.n));if(wn)return{t:"wage",conf:"mid",w:wn,why:"이름만 맞음 (금액 다름)"};
   const vx=Object.values(C.vend).flat().filter(o=>o.x.amount===t.amount);if(vx.length===1)return{t:"cost",conf:"mid",rows:vx,v:vx[0].x.v,why:"금액만 맞음"};
-  const dup=C.gave.find(o=>o.amount===t.amount&&near(o.day,t.day));
+  const dup=C.gave.find(o=>o.amount===t.amount&&near(o.day,t.day))||(!isCardTx(t)&&(C.card||[]).find(o=>o.amount===t.amount&&near(o.day,t.day,1)));
   if(dup)return{t:"skip",conf:"mid",why:"이미 적은 것과 같음",note:`이미 적음 · ${dup.l}`};
   const c=guessCat(t);if(c)return{t:"exp",conf:"mid",cat:c,why:"이름으로 짐작"};
   return null;}
@@ -138,6 +141,35 @@ function sugText(s){if(!s)return"";
   if(s.t==="wage")return`<b>시공자 정산 지급</b> ${esc(s.w.n)} ${s.w.m}월 ${won(s.w.total)}`;
   if(s.t==="exp")return isJap(s)?`<b>잡비</b> ${esc(japName(s.cat))}`:`<b>회사 지출</b> ${esc(s.cat)}`;
   return`<b>건너뛰기</b>${s.note?` ${esc(s.note)}`:""}`;}
+
+/* ---------- 카드 문자 → 잡비 자동 (2026-12-27) ----------
+   알림 서버가 카드 승인 · 취소 문자를 acct 'card:○○카드'로 넣음(통장이 아님). 관리자 앱이 불러올 때마다
+   잡비 엑셀과 같은 규칙(app.js jxPlan)으로 확실한 것(식당·주유·편의점 …)만 잡비에 바로 넣고, 애매한 것(매입처 · 시공자 이름 · 큰 금액 · 모르는 곳)은 '확인할 것'에 둠.
+   취소 문자는 같은 카드 · 금액(가게 이름이 같으면 그것, 아니면 하나뿐일 때)의 승인과 짝지어, 넣었던 잡비를 빼고 둘 다 건너뜀. 되돌리기는 통장 내역에서 */
+const isCardTx=t=>String(t&&t.acct||"").startsWith("card:");
+let cardSetOf=null,cardSet=new Set();
+const isCardBid=id=>{if(cardSetOf!==bankTx||cardSet.n!==bankTx.length){cardSet=new Set(bankTx.filter(isCardTx).map(t=>t.id));cardSet.n=bankTx.length;cardSetOf=bankTx;}return cardSet.has(id);};
+let bankAutoBusy=false;
+async function bankAutoJap(){if(!isAdmin||!bank12||!bank15||!pay09||bankAutoBusy||typeof jxPlan!=="function")return 0;
+  if(!bankTx.some(t=>t.status==="new"&&isCardTx(t)))return 0;
+  bankAutoBusy=true;let n=0;
+  try{
+    for(const c of bankTx.filter(t=>t.status==="new"&&isCardTx(t)&&t.dir==="in")){
+      const cands=bankTx.filter(t=>isCardTx(t)&&t.acct===c.acct&&t.dir==="out"&&t.amount===c.amount&&t.status!=="skip"&&t.day<=c.day&&near(t.day,c.day,31));
+      const w=bnNorm(txWho(c)),m=(w&&cands.find(t=>bnNorm(txWho(t))===w))||(cands.length===1?cands[0]:null);
+      if(!m)continue;
+      if(m.status==="done"){if(!(m.link&&m.link.t==="exp"))continue;if(await bankUndo(m))continue;}
+      if(await bankApply(m,{t:"skip",why:"카드 취소됨",auto:true}))continue;
+      if(!(await bankApply(c,{t:"skip",why:"카드 취소 (승인과 짝지음)",auto:true})))n++;}
+    const outs=bankTx.filter(t=>t.status==="new"&&isCardTx(t)&&t.dir==="out");
+    if(outs.length){const plan=jxPlan(outs.map(t=>({day:t.day,amount:t.amount,who:txWho(t),kind:"",cancel:false})),{fromCard:true});
+      for(let i=0;i<outs.length;i++){const t=outs[i],r=plan[i];
+        if(r.state==="dup"){if(!(await bankApply(t,{t:"skip",why:"이미 잡비에 있음",auto:true})))n++;continue;}
+        if(r.state||!r.auto)continue;
+        if(!(await bankApply(t,{t:"exp",cat:r.cat,note:txWho(t),auto:true})))n++;}}
+  }catch(e){console.error("card auto",e);}finally{bankAutoBusy=false;}
+  return n;}
+function bankAutoRun(){bankAutoJap().then(n=>{if(n){renderSales();renderBank();renderHome();}});}
 
 /* ---------- 처리 · 되돌리기 ---------- */
 const bnId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
@@ -158,9 +190,9 @@ async function bankForget(k){bankRules=bankRules.filter(x=>x.k!==k);renderBank()
 /* 실제로 넣기. a = {t, …}. 성공하면 "" */
 async function bankApply(t,a){
   const fail=async(m)=>{await bankRelease(t);return m;};
-  if(a.t==="skip"){const e=await bankClaim(t,"skip",{t:"skip",l:`건너뜀${a.why?` · ${a.why}`:""}`},a.why);if(e)return e;if(a.rem)await bankRemember(t,{t:"skip"});return"";}
+  if(a.t==="skip"){const e=await bankClaim(t,"skip",{t:"skip",l:`건너뜀${a.why?` · ${a.why}`:""}${a.auto?" · 자동":""}`},a.why);if(e)return e;if(a.rem)await bankRemember(t,{t:"skip"});return"";}
   if(a.t==="exp"){const id=bnId(),note=a.note||txWho(t);
-    const e=await bankClaim(t,"done",{t:"exp",id,l:`${isJap(a)?"잡비":"회사 지출"} · ${isJap(a)?japName(a.cat):a.cat}`},note);if(e)return e;
+    const e=await bankClaim(t,"done",{t:"exp",id,l:`${isJap(a)?"잡비":"회사 지출"} · ${isJap(a)?japName(a.cat):a.cat}${a.auto?" · 카드 문자 자동":""}`},note);if(e)return e;
     const row={id,day:t.day,cat:a.cat,amount:t.amount,note,repeat:false,until:"",bank_id:t.id};
     const {error}=await sb.from("expenses").insert(row);
     if(error)return fail(`${isJap(a)?"잡비":"회사 지출"}에 넣지 못했어요. 다시 눌러 주세요.`);
@@ -203,7 +235,7 @@ async function bankUnlinkExp(bankId,expId){const t=bankTx.find(x=>x.id===bankId)
   if(t){t.status="new";t.link=null;t.note="";}}
 
 /* ---------- 화면 ---------- */
-const acctLbl=k=>{const f=acctOf(k);if(f)return`${f.bank} ${f.no.slice(-4)}`;if(String(k).startsWith("?"))return`${String(k).slice(1)||"은행"} (통장 모름)`;
+const acctLbl=k=>{if(String(k).startsWith("card:"))return String(k).slice(5)||"카드";const f=acctOf(k);if(f)return`${f.bank} ${f.no.slice(-4)}`;if(String(k).startsWith("?"))return`${String(k).slice(1)||"은행"} (통장 모름)`;
   const a=(bankState&&bankState.accts||{})[k]||bkCorps(bankSt).flatMap(c=>c.accounts||[]).find(x=>x.key===k);return a?`${String(a.bank||"").replace(/은행$/,"")} ${a.tail}`:String(k).slice(-4);};
 /* 사업자 (리브젠·네스트처럼 여럿일 때): 서버가 알려 준 이름 → 없으면 마지막으로 가져온 상태의 이름 */
 const fmtCorp=n=>/^\d{10}$/.test(n)?`${n.slice(0,3)}-${n.slice(3,5)}-${n.slice(5)}`:String(n||"");
@@ -299,7 +331,7 @@ function renderBank(){if(!isAdmin||!$("view-bank")||$("view-bank").hidden)return
   const inScope=bankTx.filter(t=>(!bankM||t.day.startsWith(bankM))&&bkIn(t));
   const cnt=s=>inScope.filter(t=>!s||t.status===s).length;
   $("bkChips").innerHTML=[["new","확인할 것"],["done","처리함"],["skip","건너뜀"],["","전체"]].map(([k,l])=>`<button class="chip${k===bankF?" on":""}${k==="new"&&cnt("new")?" soon":""}" type="button" data-bkf-cat="${k}" aria-pressed="${k===bankF}">${l} <b>${cnt(k)}</b></button>`).join("");
-  const ym=bankM||TODAY.slice(0,7),inM=bankTx.filter(t=>t.day.startsWith(ym)&&bkIn(t)),sum=d=>inM.filter(t=>t.dir===d).reduce((a,t)=>a+t.amount,0);
+  const ym=bankM||TODAY.slice(0,7),inM=bankTx.filter(t=>t.day.startsWith(ym)&&bkIn(t)&&!isCardTx(t)),sum=d=>inM.filter(t=>t.dir===d).reduce((a,t)=>a+t.amount,0);
   const nw=bankTx.filter(t=>t.status==="new"&&bkIn(t));
   const aName=a=>multi&&aCorp[a]?`${BZ[aCorp[a]]||fmtCorp(aCorp[a])} ${acctLbl(a)}`:acctLbl(a);
   const bal=accts.map(a=>bankTx.find(t=>t.acct===a&&t.balance!=null)).filter(t=>t&&bkIn(t));
@@ -386,6 +418,7 @@ function bankFreeHtml(){const P=bankPing||{},cfg=window.NEST_CONFIG||{};
     ${last?`<p class="hint">${last}</p>`:""}
     ${unk?`<p class="err">어느 통장인지 모르는 거래가 ${unk}건 있어요. ①에 그 통장 계좌번호를 넣으면 다음부터 알아보고, 그 통장 엑셀을 올리면 채워져요.</p>`:""}
     ${miss.length?`<details class="as-raw"><summary>못 읽은 은행 알림 ${miss.length}개</summary><ul class="bk-miss">${miss.map(m=>`<li><span class="hint">${kstTime(m.at)}${m.app?` · ${esc(m.app)}`:""}</span> ${esc(m.text)}</li>`).join("")}</ul><p class="hint">거래 알림인데 여기 있으면 엑셀을 올릴 때 채워져요. 자주 생기면 그 알림 화면을 캡처해서 알려 주세요.</p></details>`:""}
+    <p class="hint"><b>카드 승인 문자</b>도 같은 매크로로 보내면 식대 · 주유 · 편의점 같은 건 <b>잡비</b>에 저절로 들어가고(취소 문자가 오면 다시 빠짐), 애매한 건 아래 확인할 것에 남아요. 매크로 트리거에 '알림 받음 → 앱 <b>메시지</b> → 내용 포함 <b>승인</b>'을 하나 더 넣으면 돼요.${(n=>n?` 이번 달 카드 문자로 넣은 잡비 ${n}건.`:"")(expenses.filter(x=>x.bank_id&&x.day.slice(0,7)===TODAY.slice(0,7)&&isCardBid(x.bank_id)).length)}</p>
     <p class="hint">갤럭시의 MacroDroid에 '은행 알림' 매크로를 하나 더 만들어요. 주소 끝의 key는 AS 자동 접수와 같아요. 순서는 <a href="https://github.com/nestfurniture/nest-schedule#업데이트-15-통장-내역-은행-알림과-엑셀-적용" target="_blank" rel="noopener">README 업데이트 15</a>에 있어요.</p>
     ${asKey?`<div class="as-keys">${copy("은행 알림 받을 때 주소",`${cfg.SUPABASE_URL}/functions/v1/notify?action=bank_in&key=${asKey}`)}${copy("헤더 Authorization 값",`Bearer ${cfg.SUPABASE_ANON_KEY||""}`)}<p class="hint">주소 끝의 key는 비밀번호 같은 거예요. 다른 사람에게 보내지 말고, 화면을 캡처할 때는 가려 주세요.</p></div>`
       :`<div class="bk-btns"><button type="button" class="btn ghost sm" data-bkkey>MacroDroid에 넣을 주소 보기</button></div>`}
