@@ -946,14 +946,14 @@ function renderLab(counted){
   renderLg(gm);
   $("lbNote").innerHTML=`월별 · 연 시공비는 <b>팀장별로 적은 금액 합계</b>예요. 손익의 시공비도 같은 금액이라, 안 적은 달은 시공비가 0원이 되어 그 달 순이익이 커 보여요. 일한 달은 꼭 적어 주세요. 일당 자동 계산과 현장에 적은 인건비는 합계에 안 들어가고, 팀장 칸 옆 회색 글씨로만 보여요(참고). 추가 투입 인건비(마감)는 그 달에 시공을 시작한 현장의 마감 추가 인원 인건비예요(현장에 적은 금액, 없으면 추가 인원 × 1인 일당). 이것도 시공비 합계엔 안 들어가니, 팀장에게 같이 줬다면 그 팀장 금액에 넣어 주세요. 시공자에게 줄 돈과 지급 완료 체크는 <button class="linkish" type="button" data-tab="wage">04 수금 · 지급 › 시공자 정산</button>에서 해요.`;}
 /* 시공비 적기: 매입처처럼 팀장 목록 + 달마다 금액. 고친 칸만 저장, 금액을 지우고 저장하면 그 달 그 팀장 금액이 지워짐. 칸 옆 회색 = 그 팀장의 그 달 일당 계산(참고) */
-let labYm="",lgDraft={},lgMsg="",lgErr="";
+let labYm="",lgDraft={},lgMsg="",lgErr="",lgDelKey="",lgDelT=null;
 const labEnt=()=>expenses.filter(x=>x.cat===LAB_EXP&&!isLmark(x));
 const labLeads=()=>[...new Set(expenses.filter(isLmark).map(x=>x.note.trim()).filter(Boolean))].sort(koSort);
 const labSugg=()=>{const have=new Set(labLeads());return[...new Set([...CREW,...Object.keys((wage.rates&&wage.rates.day)||{}),...labEnt().map(x=>x.note.trim())])].filter(n=>n&&n.length<=30&&!have.has(n)).sort(koSort);};
 /* 적는 달: 위에서 한 달을 고르면 그 달, 1년 전체면 표에서 누른 달, 없으면 지난 달(지난 달을 이미 적었으면 이번 달). 고른 해 밖이면 그 해 12월 */
 const lgMonth=()=>{if(salesM)return`${salesY}-${pad(salesM)}`;if(labYm&&+labYm.slice(0,4)===salesY)return labYm;
   const d=labEnt().some(x=>x.day.slice(0,7)===prevYM())?curYM():prevYM();return +d.slice(0,4)===salesY?d:`${salesY}-12`;};
-const lgGo=ym=>{labYm=ym;salesY=+ym.slice(0,4);if(salesM)salesM=+ym.slice(5,7);};
+const lgGo=ym=>{lgDelKey="";labYm=ym;salesY=+ym.slice(0,4);if(salesM)salesM=+ym.slice(5,7);};
 const lgEnts=(ym,n)=>labEnt().filter(x=>x.day.slice(0,7)===ym&&x.note.trim()===n);
 const lgCur=(ym,n)=>lgEnts(ym,n).reduce((a,x)=>a+x.amount,0);
 const lgDirty=gm=>Object.keys(lgDraft).filter(k=>k.startsWith(gm+"|")&&toNum(lgDraft[k])!==lgCur(gm,k.slice(gm.length+1))).length;
@@ -967,7 +967,8 @@ function renderLg(gm){
   $("lgSum").textContent=sum?`적은 합계 ${won(sum)} · 이 달 시공비예요`:"아직 안 적었어요 · 안 적으면 이 달 시공비는 0원";
   if(!focusIn){box.dataset.gm=gm;
     box.innerHTML=names.length?names.map(n=>{const v=lgCur(gm,n),key=`${gm}|${n}`,d=lgDraft[key],reg=leads.includes(n),r=ref(n);
-      return`<li class="bg-row${d!==undefined&&toNum(d)!==v?" dirty":""}"><span class="bg-n">${esc(n)}${reg?"":` <small class="hint">이 달만</small>`}</span>${r?`<small class="hint lg-ref">${r}</small>`:""}<input class="won bg-amt" inputmode="numeric" data-lgn="${esc(n)}" value="${esc(d!==undefined?d:v?comma(v):"")}" placeholder="0" autocomplete="off" aria-label="${esc(n)} ${moL(gm)} 시공비">${reg?`<button type="button" class="bg-x" data-lgx="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">빼기</button>`:`<button type="button" class="bg-x" data-lgreg="${esc(n)}">목록에 넣기</button>`}</li>`;}).join("")
+      const delOn=lgDelKey===key,del=v?`<button type="button" class="bg-x lg-del${delOn?" on":""}" data-lgdel="${esc(n)}" aria-label="${esc(n)} ${moL(gm)} 시공비 지우기">${delOn?"한 번 더 누르면 지워요":"지우기"}</button>`:"";
+      return`<li class="bg-row${d!==undefined&&toNum(d)!==v?" dirty":""}"><span class="bg-n">${esc(n)}${reg?"":` <small class="hint">이 달만</small>`}</span>${r?`<small class="hint lg-ref">${r}</small>`:""}<input class="won bg-amt" inputmode="numeric" data-lgn="${esc(n)}" value="${esc(d!==undefined?d:v?comma(v):"")}" placeholder="0" autocomplete="off" aria-label="${esc(n)} ${moL(gm)} 시공비">${del}${reg?`<button type="button" class="bg-x" data-lgx="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">목록에서 빼기</button>`:`<button type="button" class="bg-x" data-lgreg="${esc(n)}">목록에 넣기</button>`}</li>`;}).join("")
       :`<li class="none">아직 올린 팀장이 없어요. 아래에서 팀장 이름을 넣어 두면 달마다 금액만 적으면 돼요.</li>`;}
   const dirty=lgDirty(gm);
   $("lg-save").textContent=dirty?`저장 (${dirty}명)`:"저장";$("lg-save").disabled=!names.length;
@@ -975,7 +976,7 @@ function renderLg(gm){
   const sg=labSugg();$("lgSugg").innerHTML=sg.map(n=>`<option value="${esc(n)}">`).join("");
   $("lgSuggBox").hidden=!sg.length;
   $("lgSuggBox").innerHTML=sg.length?`<small class="hint">시공자 명단에 있는 이름이에요. 팀장이면 누르세요.</small><div class="bg-chips">${sg.slice(0,30).map(n=>`<button type="button" class="chip" data-lgreg="${esc(n)}">${esc(n)} +</button>`).join("")}</div>`:"";}
-async function saveLg(){const gm=lgMonth(),inputs=[...document.querySelectorAll("#lgList [data-lgn]")];lgErr="";lgMsg="";
+async function saveLg(){const gm=lgMonth(),inputs=[...document.querySelectorAll("#lgList [data-lgn]")];lgErr="";lgMsg="";lgDelKey="";
   if(document.activeElement&&$("lgList").contains(document.activeElement))document.activeElement.blur();
   $("lg-save").disabled=true;let n=0,bad=0;
   for(const inp of inputs){const name=inp.dataset.lgn,v=toNum(inp.value),ents=lgEnts(gm,name),cur=ents.reduce((a,x)=>a+x.amount,0),key=`${gm}|${name}`;
@@ -996,7 +997,14 @@ async function lgReg(list){const have=new Set(labLeads()),add=[...new Set(list.m
   if(error){lgErr="팀장을 넣지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";renderSales();return;}
   (data||[]).forEach(r=>{const x=normExp(r);expenses=expenses.filter(o=>o.id!==x.id);expenses.push(x);});
   lgMsg=`✓ ${add.length>1?`팀장 ${add.length}명을`:`${add[0]}을(를)`} 목록에 넣었어요.`;renderSales();}
-async function lgUnreg(name){lgErr="";lgMsg="";
+/* 잘못 적은 금액 지우기: 두 번 눌러야 지움(처음 누르면 '한 번 더 누르면 지워요', 5초 지나면 원래대로). 그 달 그 팀장 금액만, 목록은 그대로 */
+async function lgDel(gm,name){const key=`${gm}|${name}`;clearTimeout(lgDelT);lgErr="";lgMsg="";
+  if(lgDelKey!==key){lgDelKey=key;lgDelT=setTimeout(()=>{if(lgDelKey===key){lgDelKey="";renderSales();}},5000);renderSales();return;}
+  lgDelKey="";const was=lgCur(gm,name);
+  try{for(const x of lgEnts(gm,name))await bgDel(x);delete lgDraft[key];lgMsg=`✓ ${name} ${moL(gm)} 시공비 ${won(was)}을(를) 지웠어요.`;}
+  catch(e){lgErr="지우지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";}
+  renderSales();}
+async function lgUnreg(name){lgErr="";lgMsg="";lgDelKey="";
   try{for(const x of expenses.filter(o=>isLmark(o)&&o.note.trim()===name))await bgDel(x);lgMsg=`${name}을(를) 목록에서 뺐어요. 예전에 적은 시공비는 그대로예요.`;}
   catch(e){lgErr="목록에서 빼지 못했어요. 다시 눌러 주세요.";}
   renderSales();}
@@ -1011,7 +1019,8 @@ $("view-lab").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.datase
   else if(e.key==="Enter"){const r=e.target.closest&&e.target.closest("tr[data-lgm]");if(r){e.preventDefault();r.click();}}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-lgto]");if(!b)return;lgGo(b.dataset.lgto);lgMsg="";lgErr="";tab("lab");renderSales();
   setTimeout(()=>$("lgTitle").scrollIntoView({behavior:"smooth",block:"start"}),60);});
-$("view-lab").addEventListener("click",e=>{const x=e.target.closest("[data-lgx]");if(x){lgUnreg(x.dataset.lgx);return;}
+$("view-lab").addEventListener("click",e=>{const dl=e.target.closest("[data-lgdel]");if(dl){lgDel($("lgList").dataset.gm,dl.dataset.lgdel);return;}
+  const x=e.target.closest("[data-lgx]");if(x){lgUnreg(x.dataset.lgx);return;}
   const g=e.target.closest("[data-lgreg]");if(g){lgReg([g.dataset.lgreg]);return;}
   const m=e.target.closest("[data-lgm]");if(m){const ym=m.dataset.lgm,tile=m.tagName!=="TR";
     lgGo(ym);lgMsg="";lgErr="";renderSales();$("lgTitle").scrollIntoView({behavior:"smooth",block:"start"});
