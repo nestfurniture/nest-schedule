@@ -1076,14 +1076,18 @@ function jxParse(sheets,fname){let best=null;
   if(!best)return{rows:[],err:"날짜·금액 칸을 찾지 못했어요. 카드사 홈페이지의 '이용내역 조회'나 은행의 '거래내역 조회'에서 엑셀로 저장한 파일인지 확인해 주세요."};
   return best;}
 /* 줄마다 잡비인지 짐작: 취소된 결제 · 이미 넣은 줄은 빼고, 전에 잡비로 넣은 가맹점 → 그 항목, 시공자 · 매입처 · 고정비 같은 이름은 체크 안 함 */
-function jxPlan(rows){const out=rows.map((r,i)=>({...r,i,state:"",cat:"잡비·기타",why:"",on:false,auto:false}));
+function jxPlan(rows,opt={}){const out=rows.map((r,i)=>({...r,i,state:"",cat:"잡비·기타",why:"",on:false,auto:false}));
+  /* 엑셀을 올릴 때: 카드 문자로 이미 넣은 잡비(같은 금액 · 하루 안팎)는 가게 이름이 조금 달라도 겹침으로 봄. 카드 문자 자동 처리(fromCard)에서는 안 봄(같은 금액을 이틀 연속 쓸 수 있어서) */
+  const cardJ=opt.fromCard?[]:expenses.filter(x=>isJap(x)&&x.bank_id&&isCardBid(x.bank_id)).map(x=>({x,used:false}));
   out.filter(r=>r.cancel).forEach(c=>{c.state="cancel";const m=out.find(o=>!o.cancel&&!o.state&&o.amount===c.amount&&jxKey(o.who)===jxKey(c.who));if(m)m.state="cancel";});
   const jp=expenses.filter(isJap),cnt={},hist={};
-  jp.forEach(x=>{const k=`${x.day}|${x.amount}|${jxKey(x.note)}`;cnt[k]=(cnt[k]||0)+1;const w=jxKey(x.note);if(w.length>=2)hist[w]=x.cat;});
+  /* 카드 문자끼리는 같은 날 · 같은 가게 · 같은 금액이어도 따로 결제한 것(커피 두 잔 따로) → 카드 문자로 넣은 잡비는 겹침 셈에서 뺌 */
+  jp.forEach(x=>{const w=jxKey(x.note);if(w.length>=2)hist[w]=x.cat;if(opt.fromCard&&x.bank_id&&isCardBid(x.bank_id))return;const k=`${x.day}|${x.amount}|${w}`;cnt[k]=(cnt[k]||0)+1;});
   const other=expenses.filter(x=>expKind(x)!=="jap"&&!x.repeat&&x.amount>0);
   const crew=[...new Set([...CREW,...Object.keys((wage.rates&&wage.rates.day)||{})].map(jxKey))].filter(k=>k.length>=2);
   const vend=[...new Set([...buyVends(),...vendNames()].map(jxKey))].filter(k=>k.length>=2);
-  out.forEach(r=>{if(r.state)return;const k=`${r.day}|${r.amount}|${jxKey(r.who)}`;if(cnt[k]>0){cnt[k]--;r.state="dup";return;}
+  out.forEach(r=>{if(r.state)return;const k=`${r.day}|${r.amount}|${jxKey(r.who)}`;if(cnt[k]>0){cnt[k]--;r.state="dup";const o=cardJ.find(o=>!o.used&&o.x.amount===r.amount&&o.x.day===r.day&&jxKey(o.x.note)===jxKey(r.who));if(o)o.used=true;return;}
+    const cj=cardJ.find(o=>!o.used&&o.x.amount===r.amount&&near(o.x.day,r.day,1));if(cj){cj.used=true;r.state="dup";r.card=true;return;}
     const wk=jxKey(r.who),t=`${r.who} ${r.kind}`,g=JAP_RULE.find(([,re])=>re.test(t)),n=JAP_NOT.find(([,re])=>re.test(t));
     r.cat=hist[wk]||(g?g[0]:"잡비·기타");
     r.why=wk&&japSkip.has(wk)?"전에 뺀 곳":hist[wk]?""
@@ -1144,7 +1148,7 @@ function renderJap(yms,J,R){
     $("jpMonths").innerHTML=ms.map(m=>`<tr data-month="${m.k}" tabindex="0" class="${m.v||m.ym===pm?"":"zero"}"><td class="job"><b>${m.k}월</b>${!m.v&&m.ym===pm?` <span class="tag late">안 올림</span>`:""}</td><td class="num" data-l="건수">${m.n?`${m.n}건`:"—"}</td><td class="num" data-l="잡비"><b>${m.v?won(m.v):"—"}</b></td><td class="barcell">${bar(m.v,max,"cost")}</td></tr>`).join("");}
   $("jpListTitle").textContent=`잡비 내역 (${per})`;
   const shown=list.slice(0,300);
-  $("jpList").innerHTML=shown.length?shown.map(({x,n})=>`<tr data-jp="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(japName(x.cat))}</td><td class="num push">${won(x.amount*n)}</td><td class="full">${x.bank_id?`<span class="tag wait">통장</span> `:""}${esc(x.note)}</td></tr>`).join("")+(list.length>shown.length?`<tr><td colspan="4" class="hint">${list.length-shown.length}건 더 있어요. 위에서 달을 고르면 그 달만 보여요.</td></tr>`:"")
+  $("jpList").innerHTML=shown.length?shown.map(({x,n})=>`<tr data-jp="${esc(x.id)}" tabindex="0"><td><span class="d">${fmtW(x.day)}</span></td><td>${esc(japName(x.cat))}</td><td class="num push">${won(x.amount*n)}</td><td class="full">${x.bank_id?`<span class="tag wait">${isCardBid(x.bank_id)?"카드 문자":"통장"}</span> `:""}${esc(x.note)}</td></tr>`).join("")+(list.length>shown.length?`<tr><td colspan="4" class="hint">${list.length-shown.length}건 더 있어요. 위에서 달을 고르면 그 달만 보여요.</td></tr>`:"")
     :`<tr><td colspan="4" class="hint">이 기간에 넣은 잡비가 없어요. 위에서 카드·통장 엑셀을 올리거나 아래에 직접 적어 주세요.</td></tr>`;
   const ym=salesM?`${salesY}-${pad(salesM)}`:"",mine=ym?all.filter(x=>x.day.slice(0,7)===ym):[];
   if(japClr&&japClr!==ym)japClr="";
@@ -2967,7 +2971,7 @@ async function loadAll(){
   if(!mo.error){money={};(mo.data||[]).forEach(r=>{money[r.job_id]=normMoney(r.data)});}
   cl04=!(ck.error&&/checklists|42P01|PGRST20/i.test(`${ck.error.code} ${ck.error.message}`));
   if(!ck.error){checks={};(ck.data||[]).forEach(r=>{checks[r.job_id]=r});}
-  loaded=true;render();renderBackup();specStatus();autoDue();autoCt();
+  loaded=true;render();renderBackup();specStatus();autoDue();autoCt();if(isAdmin)bankAutoRun();
   if(!$("form").hidden&&editing){renderFiles();renderPhotos();renderCl();}
   if(pendingLink){const q=pendingLink;pendingLink="";applyLink(q);}
 }
