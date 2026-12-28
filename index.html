@@ -857,6 +857,7 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 @media (hover:hover){.rv-tbl tr.rv-row:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}}
 .rv-car{display:inline-block;width:1.1em;color:var(--muted);font-weight:400}
 .rv-auto{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.rv-auto.rv-dir{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .bg-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .bg-top label{max-width:200px}
 .bg-sum{font-weight:700;font-size:14px}
@@ -1643,6 +1644,17 @@ tbody tr:hover{background:var(--bg)}
     <h3>업체별 매출</h3>
     <div class="tbl stack two rv-tbl"><table><thead><tr><th>업체</th><th class="num d-only">현장</th><th class="num">매출</th><th class="num">비율</th><th></th></tr></thead><tbody id="rvList"></tbody></table></div>
     <datalist id="coList"></datalist>
+    <h3 id="rgTitle">매출 적기</h3>
+    <div class="ex-form bg-form" id="rg-form">
+      <div class="bg-top"><label>달<input type="month" id="rg-month"></label><span class="bg-sum" id="rgSum"></span></div>
+      <ul class="bg-list" id="rgList"></ul>
+      <div class="err" id="rg-err" hidden></div>
+      <div class="ex-btns"><button class="btn sm" type="button" id="rg-save">저장</button><span class="cd-ok" id="rg-ok" hidden></span></div>
+      <div class="bg-add"><input id="rg-new" list="rgSugg" maxlength="40" autocomplete="off" placeholder="업체 이름 (예: 한샘디자인)" aria-label="새 업체 이름"><button class="btn ghost sm" type="button" id="rg-addBtn">+ 업체 넣기</button></div>
+      <datalist id="rgSugg"></datalist>
+      <div class="bg-sugg" id="rgSuggBox" hidden></div>
+      <p class="hint" style="margin:0">현장으로 안 넣은 매출이나 업체에 달마다 청구한 금액을 업체별로 적고 <b>저장</b>해요(부가세 뺀 금액, 칸에서 엔터를 누르면 다음 칸으로). 어떤 달 어떤 업체에 적으면 그 달 그 업체 매출은 <b>적은 금액</b>이에요. 그 업체의 그 달 현장 계약금액은 더하지 않아서 두 번 들어가지 않아요(칸 옆 회색 글씨가 그 달 현장 계약금액, 참고). 안 적은 업체 · 달은 지금처럼 현장 계약금액으로 셈해요. 잘못 적은 금액은 <b>지우기</b>를 두 번 눌러 지우고, <b>목록에서 빼기</b>는 업체를 목록에서만 빼요(적은 금액은 그대로).</p>
+    </div>
     <p class="sub" id="rvNote"></p>
   </section>
 
