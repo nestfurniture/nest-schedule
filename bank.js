@@ -98,7 +98,7 @@ function bankCtx(){
   /* 이미 손으로 적어 둔 것 (처음 가져올 때 겹침): 입금 확인한 입금, 지급 체크한 매입, 통장에서 넣지 않은 회사 지출, 지급 완료한 시공자 정산 */
   const paid=[];jobs.forEach(j=>moneyOf(j.id).pays.forEach(p=>{if(p.paid&&p.amount>0)paid.push({j,amount:p.amount,day:p.paidOn,label:p.label});}));
   const gave=costList().filter(o=>o.x.paid&&o.x.amount>0).map(o=>({amount:o.x.amount,day:o.x.paidOn||"",l:`${o.x.v||o.x.cat} · ${o.j.name}`}));
-  expenses.filter(x=>!x.bank_id&&!x.repeat&&x.amount>0).forEach(x=>gave.push({amount:x.amount,day:x.day,l:`회사 지출 ${x.cat}`}));
+  expenses.filter(x=>!x.bank_id&&!x.repeat&&x.amount>0&&expKind(x)!=="rev").forEach(x=>gave.push({amount:x.amount,day:x.day,l:`회사 지출 ${x.cat}`}));
   Object.entries(wage.months||{}).forEach(([ym,r])=>Object.entries(r.p||{}).forEach(([n,o])=>{if(o.paid&&o.snap&&+o.snap.total>0)gave.push({amount:+o.snap.total,day:o.paid,l:`시공자 정산 ${n} ${+ym.slice(5)}월`});}));
   /* 카드 문자로 넣은 잡비: 체크카드라 통장 출금으로도 들어오면 겹침 */
   const card=expenses.filter(x=>x.bank_id&&isCardBid(x.bank_id)&&x.amount>0).map(x=>({amount:x.amount,day:x.day,l:`카드 문자 잡비 · ${x.note}`}));
