@@ -1152,6 +1152,10 @@ tbody tr:hover{background:var(--bg)}
 @media (min-width:901px){#saTiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:1180px){#saTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:900px){.subbar{margin-top:-14px}.tile b{font-size:18px}}
+/* 첫 화면 한눈에 보기: 금액이 길면(10억 이상 등) 칸 폭에 맞춰 글자만 작아지고 한 줄로 (--n = 글자 폭, app.js tileEm) */
+@supports (container-type:inline-size){.hm-tiles .tile{container-type:inline-size}.hm-tiles .tile b{--tb:22px;white-space:nowrap;font-size:min(var(--tb),calc(100cqi / var(--n,1)))}}
+@media (max-width:900px){.hm-tiles .tile b{--tb:18px}}
+@media (max-width:420px){.hm-top{padding:16px 14px 18px}.hm-tiles{column-gap:10px}.hm-tiles .tile{padding-left:12px;padding-right:12px}}
 @media (max-width:370px){.subbar .tabs{gap:13px}}
 /* 03 › 잡비: 카드·통장 엑셀에서 고르기 (2026-12-22) */
 #jpUp{margin-bottom:4px}
