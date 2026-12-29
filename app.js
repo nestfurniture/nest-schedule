@@ -950,9 +950,15 @@ function renderLab(counted){
   const LY=expSum(yAll,"lab"),RY=revOf(yAll),LM=labDirect(gm),RM=revOf([gm]),nM=labNames(gm),missY=labMiss(yAll,counted),missM=labMiss([gm],counted).length>0;
   const xj=counted.filter(j=>jobMonth(j)===gm).map(j=>({x:labExtra(j),n:extraSum(j)})),XM=xj.reduce((a,o)=>a+o.x,0),XN=xj.reduce((a,o)=>a+o.n,0);
   const ofR=(v,r)=>r&&v?`<small class="ofr">매출의 <em>${pct(v,r)}</em></small>`:"";
+  /* 네 번째 카드 (2026-12-29 사장님 요청): 팀장 이름별 그 해 시공비 합계(연 정산). 목록에 올린 팀장은 0원이어도 보여 줌 */
+  const byLead={};labEnt().forEach(x=>{const n=yAll.filter(m=>expIn(x,m)).length;if(!n||!x.amount)return;const k=x.note.trim()||"이름 없음";byLead[k]=(byLead[k]||0)+x.amount*n;});
+  labLeads().forEach(n=>{if(!(n in byLead))byLead[n]=0;});
+  const leadRows=Object.entries(byLead).sort((a,b)=>b[1]-a[1]||koSort(a[0],b[0]));
+  const leadTile=`<div class="tile lb-leads"><small>팀장별 연 정산 (${Y}년)</small>${leadRows.length?`<ul class="lb-ll">${leadRows.map(([n,v])=>`<li><span>${esc(n)}</span><b>${v?won(v):"—"}</b></li>`).join("")}</ul>`
+    :`<b>—</b><small><button class="linkish" type="button" data-lgm="${gm}">아래에서 팀장 넣기</button></small>`}</div>`;
   $("lbTiles").innerHTML=`<div class="tile"><small>시공비 (${Y}년)</small><b>${won(LY)}</b>${ofR(LY,RY)}<small>${missY.length?`팀장별로 적은 금액 합계 · <span class="neg">${moList(missY)} 안 적음</span>`:"팀장별로 적은 금액 합계"}</small></div>
     <div class="tile${missM?" warn":""}"><small>시공 인건비 (${moL(gm)})</small><b>${LM?won(LM):"아직 안 적음"}</b>${ofR(LM,RM)}<small>${LM?`팀장 ${nM}명`:`<button class="linkish" type="button" data-lgm="${gm}">아래에서 팀장별로 적기</button>`}</small></div>
-    <div class="tile"><small>추가 투입 인건비 (${moL(gm)} · 마감)</small><b>${won(XM)}</b><small>${XN?`마감 추가 인원 ${XN}명 · `:""}시공비 합계엔 안 들어가요</small></div>`;
+    <div class="tile"><small>추가 투입 인건비 (${moL(gm)} · 마감)</small><b>${won(XM)}</b><small>${XN?`마감 추가 인원 ${XN}명 · `:""}시공비 합계엔 안 들어가요</small></div>${leadTile}`;
   $("lbMonthsBox").hidden=!!salesM;
   if(!salesM){const ms=yAll.map((ym,k)=>({ym,k:k+1,n:labNames(ym),t:labDirect(ym),r:revOf([ym]),miss:missY.includes(ym)})),max=Math.max(1,...ms.map(m=>m.t));
     $("lbMonths").innerHTML=ms.map(m=>`<tr data-lgm="${m.ym}" tabindex="0" class="${m.t||m.miss||m.ym===gm?"":"zero"}${m.ym===gm?" on":""}"><td class="job"><b>${m.k}월</b>${m.n?`<small class="m-only">팀장 ${m.n}명</small>`:""}</td><td class="num d-only">${m.n?`${m.n}명`:""}</td><td class="num" data-l="시공비">${m.t?`<b>${won(m.t)}</b>`:m.miss?`<span class="tag wait">안 적음</span>`:"—"}</td><td class="num" data-l="매출 대비">${m.r&&m.t?pct(m.t,m.r):"—"}</td><td class="barcell">${bar(m.t,max,"cost")}</td></tr>`).join("");}
