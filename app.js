@@ -930,7 +930,7 @@ async function loadExpenses(){if(!isAdmin){expenses=[];return;}
   pay09=!(error&&/expenses|42P01|PGRST20/i.test(`${error.code} ${error.message}`));
   if(!error)expenses=(data||[]).map(normExp).filter(x=>x.day);
   if(pay09&&!error&&!expChan)expChan=sb.channel("nest-exp").on("postgres_changes",{event:"*",schema:"public",table:"expenses"},()=>{/* 잡비 엑셀처럼 여러 줄을 한 번에 넣으면 줄마다 알림이 와서, 잠깐 모았다가 한 번만 다시 읽음 */
-    clearTimeout(expReT);expReT=setTimeout(()=>loadExpenses().then(()=>{if(isAdmin)renderSales();}),700);}).subscribe();}
+    clearTimeout(expReT);expReT=setTimeout(()=>loadExpenses().then(()=>{if(isAdmin){renderSales();if(curTab==="home")renderHome();}}),700);}).subscribe();}
 let expReT=null;
 $("ex-rep").onchange=e=>{$("ex-untilBox").hidden=!e.target.checked;};
 $("ex-save").onclick=saveExp;$("ex-del").onclick=delExp;$("ex-cancel").onclick=()=>fillExpForm(null);
@@ -2009,14 +2009,17 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   add("wait","실측일·시공일 없는 현장",live.filter(j=>!j.m.date&&!j.i.start).map(j=>it(j)),"곳");
   if(isAdmin&&upd13)add("soon","새 로그인 계정 · 쓰임 정하기 (정하기 전엔 못 들어옴)",acctNew().map(a=>`<span><button type="button" class="linkish" data-acopen>${esc(a.name||a.email)}</button></span>`),"개");
   return A;}
+/* 칸 숫자 글자 폭(글자 크기 배수): 휴대폰에서 10억 넘는 금액도 한 줄에 들어가게 칸 폭에 맞춰 글자를 줄임(index.html .hm-tiles .tile b) */
+const tileEm=v=>([...String(v)].reduce((a,c)=>a+(/\d/.test(c)?.6:c===","?.3:1.05),0)+.4).toFixed(2);
 function renderHome(){if(!loaded)return;
   const tmr=addDays(TODAY,1),none=t=>`<li class="none">${t}</li>`;
   $("hmDate").textContent=dayLabel(TODAY);
   const run=jobs.filter(j=>jobStage(j)==="run").length,wait=jobs.filter(j=>jobStage(j)==="wait").length,wk=jobs.filter(j=>!ended(j)&&thisWeek(j)).length;
-  const tile=(go,label,v,more)=>`<button type="button" class="tile" data-go="${go}"><small>${label}</small><b>${v}</b>${more?`<small>${more}</small>`:""}</button>`;
+  const tile=(go,label,v,more)=>`<button type="button" class="tile" data-go="${go}"><small>${label}</small><b style="--n:${tileEm(v)}">${v}</b>${more?`<small>${more}</small>`:""}</button>`;
   let tiles=tile("board:run","진행중인 현장",`${run}곳`)+tile("cal","7일 안 시공",`${wk}곳`);
-  if(isAdmin){const t=payTotals(),ym=TODAY.slice(0,7),inM=jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&(p.paidOn||"").slice(0,7)===ym).reduce((a,p)=>a+p.amount,0),0);
-    tiles+=tile("pay","미수금",won(t.unpaid),t.lateN?`입금 지연 ${t.lateN}건`:"")+tile("pay",`${+ym.slice(5)}월 들어온 돈`,won(inM));}
+  /* 한눈에 보기 (2026-12-29 사장님 요청 "진행중인현장 7일안 시공 현재 달 매출 현재 연 매출"): 매출 = 03 손익·매출 탭과 같은 계산(revTot: 직접 적은 매출 + 현장 계약금액, 시공 시작 달 기준, 부가세 뺀 금액). 돈 카드는 관리자만 */
+  if(isAdmin){const ym=curYM(),y=ym.slice(0,4),D=revDir(),card=(go,label,yms)=>tile(`rev:${go}`,label,won(revTot(yms,jobs,D)),"부가세 뺀 금액");
+    tiles+=card(ym,`${+ym.slice(5)}월 매출`,[ym])+card(y,`${y}년 매출`,yearMonths(+y));}
   else tiles+=tile("board:wait","대기중인 현장",`${wait}곳`);
   $("hmTiles").innerHTML=tiles;
   const t0=homeDay(TODAY),t1=homeDay(tmr);
@@ -2037,6 +2040,7 @@ function renderHome(){if(!loaded)return;
 document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!g)return;const [v,arg]=g.dataset.go.split(":");
   if(v==="wage"&&arg){wgY=+arg.slice(0,4);wgM=+arg.slice(5,7);}
   if(v==="board"){boardCat=arg||"";}
+  if(v==="rev"&&arg){salesY=+arg.slice(0,4);salesM=arg.length>4?+arg.slice(5,7):0;if(isAdmin)renderSales();}
   tab(v);if(v==="board")render();if(v==="wage")renderWage();window.scrollTo({top:0});});
 
 /* 메뉴 (2026-12 클린 앱): 큰 분류 = 01 경영 대시보드 · 02 현장 관리 · 03 매출 · 매입 · 04 수금 · 지급 · 05 자료 보관. 세부 화면은 화면 위 탭.
