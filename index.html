@@ -511,6 +511,10 @@ button.chip{color:var(--fg);cursor:pointer;font-family:inherit}
 .tile small{font-size:12px;color:var(--muted)}
 .tile b{font-family:var(--serif);font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .tile.warn b{color:var(--soon)}
+.lb-ll{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:4px}
+.lb-ll li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.lb-ll li span{min-width:0;overflow-wrap:anywhere}
+.tile .lb-ll li b{font-family:var(--mono);font-size:14px;font-weight:700;white-space:nowrap;overflow-wrap:normal}
 .tile.bad b{color:var(--late)}
 .tbl{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow-x:auto}
 .tbl table{min-width:560px}
