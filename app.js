@@ -104,6 +104,7 @@ const toNum=v=>+String(v??"").replace(/[^\d]/g,"")||0;
 const comma=n=>n?n.toLocaleString("ko-KR"):"";
 const won=n=>`${(n<0?"-":"")+Math.abs(n).toLocaleString("ko-KR")}원`;
 const pct=(a,b)=>b?`${Math.round(a/b*100)}%`:"—";
+const TAX_TXT={inv:"계산서",cash:"현금"};/* 입금마다 부가세: 아래 payVat 설명 */
 /* 받을 날 자동: 계약금 = 계약일, 중도금 = 시공 시작일, 잔금 = 시공 끝나는 날(마지막 작업일).
    받을 날이 비어 있는 입금에만 넣고(auto 표시), 그 뒤 일정이 바뀌면 따라 바뀜. 받을 날을 직접 고치면 자동이 풀림 */
 const AUTO_KINDS=["contract","start","end"],AUTO_OF={계약금:"contract",중도금:"start",잔금:"end"},AUTO_TXT={contract:"계약일",start:"시공 시작일",end:"시공 끝나는 날"};
@@ -114,7 +115,7 @@ function fillDues(j,m){let ch=false;
   return ch?{...m,pays}:null;}
 function normMoney(d){d=d||{};const c=d.contract||{};
   return{contract:{date:c.date||"",amount:toNum(c.amount),vat:!!c.vat},
-    pays:(Array.isArray(d.pays)?d.pays:[]).map(p=>({label:p.label||"계약금",amount:toNum(p.amount),due:p.due||"",paid:!!p.paid,paidOn:p.paidOn||"",...(AUTO_KINDS.includes(p.auto)?{auto:p.auto}:{})})),
+    pays:(Array.isArray(d.pays)?d.pays:[]).map(p=>({label:p.label||"계약금",amount:toNum(p.amount),due:p.due||"",paid:!!p.paid,paidOn:p.paidOn||"",...(AUTO_KINDS.includes(p.auto)?{auto:p.auto}:{}),...(TAX_TXT[p.tax]?{tax:p.tax}:{})})),
     costs:(Array.isArray(d.costs)?d.costs:[]).map(normCost)};}
 /* 매입 한 줄: 항목·금액·메모 + (있을 때만) 거래처 v, 매입일 d, 입고 예정 due, 입고일 got, 지급 paid·paidOn */
 function normCost(x){x=x||{};const o={cat:x.cat||COST_CATS[0],amount:toNum(x.amount),note:x.note||""},v=String(x.v||"").trim();
@@ -122,14 +123,21 @@ function normCost(x){x=x||{};const o={cat:x.cat||COST_CATS[0],amount:toNum(x.amo
   if(x.paid){o.paid=true;o.paidOn=isDate(x.paidOn)?x.paidOn:"";}
   return o;}
 const moneyOf=id=>money[id]||normMoney();
-const billTotal=m=>Math.round(m.contract.amount*(m.contract.vat?1.1:1));
-const received=m=>m.pays.filter(p=>p.paid).reduce((a,p)=>a+p.amount,0);
+/* 부가세 (2026-12-30 사장님 요청): 계약금액은 늘 부가세 뺀 금액. 입금마다 tax = 'inv' 계산서(부가세 10%를 더 받음) · 'cash' 현금 매출(부가세 없음) · 없으면 미정.
+   입금 금액(amount)은 부가세 뺀 금액이고, 계산서를 고르면 부가세가 그 위에 더해짐. 고르지 않아도 수금 처리는 됨(미정은 부가세 없이 계산).
+   예전 '부가세 별도' 계약(contract.vat)은 입금 금액에 부가세가 이미 들어 있어서 예전대로 계산(정산 보기에서 '입금마다 고르기'로 바꾸기 전까지) */
+const payVat=(m,p)=>!m.contract.vat&&p.tax==="inv"?Math.round(p.amount/10):0;
+const payIn=(m,p)=>p.amount+payVat(m,p);
+const planTotal=m=>Math.round(m.contract.amount*(m.contract.vat?1.1:1));
+const billTotal=m=>{const b=planTotal(m);return b?b+m.pays.reduce((a,p)=>a+payVat(m,p),0):0;};
+const vatOf=m=>billTotal(m)-m.contract.amount;
+const received=m=>m.pays.filter(p=>p.paid).reduce((a,p)=>a+payIn(m,p),0);
 const unpaidOf=m=>Math.max(0,billTotal(m)-received(m));
 const costSum=m=>m.costs.reduce((a,x)=>a+x.amount,0);
 const overdue=m=>m.pays.filter(p=>!p.paid&&p.due&&p.due<TODAY);
 const hasMoney=m=>m.contract.amount>0||m.pays.length>0||m.costs.length>0;
 function payTotals(){let bill=0,recv=0,unpaid=0,lateN=0,lateAmt=0;
-  jobs.forEach(j=>{const m=moneyOf(j.id);bill+=billTotal(m);recv+=received(m);unpaid+=unpaidOf(m);overdue(m).forEach(p=>{lateN++;lateAmt+=p.amount})});
+  jobs.forEach(j=>{const m=moneyOf(j.id);bill+=billTotal(m);recv+=received(m);unpaid+=unpaidOf(m);overdue(m).forEach(p=>{lateN++;lateAmt+=payIn(m,p)})});
   return{bill,recv,unpaid,lateN,lateAmt};}
 function payTag(j){const m=moneyOf(j.id),t=billTotal(m);if(!t)return`<span class="hint">미입력</span>`;
   const u=unpaidOf(m);if(!u)return`<span class="tag ok">완납</span>`;
@@ -410,7 +418,7 @@ function qcItems(j){const out=[];
   if(st==="dwg")out.push({k:"dw",l:"도면 확정",h:fl.dw.due?`${fmt(fl.dw.due)}까지 · 고객이 최종 도면을 확인하면`:"고객이 최종 도면을 확인하면 체크",late:fl.dw.due&&fl.dw.due<TODAY});
   if(st==="prd")out.push({k:"pr",l:"생산 완료",h:fl.pr.due?`납기 ${fmt(fl.pr.due)}`:"납기 미정",late:fl.pr.due&&fl.pr.due<TODAY});
   if(isAdmin){const m=moneyOf(j.id),open=m.pays.filter(p=>!p.paid&&p.amount>0),all=unpaidOf(m)&&payAllVal(m,TODAY);
-    m.pays.forEach((p,n)=>{if(!p.paid&&p.amount>0)out.push({k:`p${n}`,l:`${esc(p.label)} 입금 확인`,h:`${won(p.amount)}${p.due?` · ${fmt(p.due)}까지`:""}`,late:p.due&&p.due<TODAY});});
+    m.pays.forEach((p,n)=>{if(!p.paid&&p.amount>0)out.push({k:`p${n}`,l:`${esc(p.label)} 입금 확인`,h:`${won(payIn(m,p))}${payVat(m,p)?" (계산서·부가세 포함)":""}${p.due?` · ${fmt(p.due)}까지`:""}`,late:p.due&&p.due<TODAY});});
     if(all&&(open.length>=2||all.add))out.push({k:"pall",l:"<b>수금 완료</b>",h:`남은 돈 ${won(all.amt)} 다 받음 · 입금일은 오늘로 적혀요`});}
   if(!j.f.done&&j.i.start&&j.i.start<=TODAY){const lw=lastWork(j);out.push({k:"f",l:"시공 마감 완료",h:`${lw&&lw<TODAY?`시공 끝 ${fmt(lw)}`:"시공 중"} · 체크하면 종료 현장으로`});}
   j.f.as.forEach((a,n)=>{if(!a.done)out.push({k:`a${n}`,l:a.cid?"AS 방문 다녀옴":"AS 완료",h:`${a.date?fmtW(a.date):"날짜 미정"}${a.note?` · ${esc(a.note)}`:""}`,late:a.date&&a.date<TODAY});});
@@ -418,16 +426,16 @@ function qcItems(j){const out=[];
 function qcHtml(j){if(qc.jid!==j.id)qc={jid:j.id,done:[],err:""};
   const items=qcItems(j);if(!items.length&&!qc.done.length)return"";
   return`<div class="dsec jv-qc"><h3>바로 체크<span class="hint">체크하면 바로 저장돼요</span></h3>${items.map(x=>`<label class="qc"><input type="checkbox" data-qc="${x.k}"><span>${x.l}</span><span class="hint">${x.h}</span>${x.late?`<span class="tag late">지남</span>`:""}</label>`).join("")}
-    ${qc.done.map((x,i)=>`<div class="qc-done"><span>✓ ${x.l} 체크했어요</span><button type="button" class="linkish" data-qu="${i}">되돌리기</button></div>`).join("")}${qc.err?`<p class="err">${qc.err}</p>`:""}</div>`;}
+    ${qc.done.map((x,i)=>`<div class="qc-done"><span>✓ ${x.l} 체크했어요</span>${x.ns&&isAdmin?taxChips(j.id,moneyOf(j.id),x.ns):""}<button type="button" class="linkish" data-qu="${i}">되돌리기</button></div>`).join("")}${qc.err?`<p class="err">${qc.err}</p>`:""}</div>`;}
 /* 수금 완료 한 번에 (2026-12-08): 입금일을 따로 안 넣어도 되게. 남은 입금 일정을 모두 받은 걸로(입금일 = day, 보통 오늘),
    입금 일정 합계가 받을 돈보다 적으면(일정을 안 넣은 현장 포함) 모자란 만큼 '잔금' 한 줄을 받은 걸로 더함.
    입금일은 정산 보기의 날짜를 눌러 바로 고칠 수 있음 */
-const payGap=m=>Math.max(0,billTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0));
+const payGap=m=>Math.max(0,planTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0));/* 부가세 뺀 금액끼리 비교 (계산서 부가세는 입금 줄마다 따로 더함) */
 function payAllVal(m,day){const idx=m.pays.map((p,i)=>p.paid?-1:i).filter(i=>i>=0),add=payGap(m);
   if(!idx.length&&!add)return null;
   const pays=m.pays.map((p,i)=>idx.includes(i)?{...p,paid:true,paidOn:day}:p);
   if(add)pays.push({label:"잔금",amount:add,due:"",paid:true,paidOn:day});
-  return{idx,add,amt:idx.reduce((a,i)=>a+m.pays[i].amount,0)+add,val:{...m,pays}};}
+  return{idx,add,amt:idx.reduce((a,i)=>a+payIn(m,m.pays[i]),0)+add,val:{...m,pays}};}
 /* 되돌리기: 체크한 일정은 다시 안 받은 걸로, 더한 '잔금' 줄은 지움 */
 function payUndoVal(m,x){let pays=m.pays.map((p,i)=>(x.idx||[]).includes(i)&&p.paid?{...p,paid:false,paidOn:""}:p);
   if(x.add){const n=pays.map((p,i)=>p.paid&&p.label==="잔금"&&p.amount===x.add&&!p.due?i:-1).filter(i=>i>=0).pop();if(n!==undefined)pays=pays.filter((p,i)=>i!==n);}
@@ -452,7 +460,7 @@ function qcRun(jid,fn){qcQ=qcQ.then(async()=>{const j=jobs.find(x=>x.id===jid);i
 $("jvBody").addEventListener("change",e=>{const box=e.target.closest("input[data-qc]");if(!box||!box.checked)return;const k=box.dataset.qc;
   box.disabled=true;const label=box.nextElementSibling.innerHTML;
   qcRun(viewing,async j=>{const prev={date:j.m.date},c=qcChange(j,k,true);
-    if(c&&await qcWrite(j,c)){if(qc.jid===j.id){qc.done.push({k,l:k==="pall"?"수금 완료":label,prev:{...prev,idx:c.idx,add:c.add}});qc.err="";}render();}
+    if(c&&await qcWrite(j,c)){if(qc.jid===j.id){qc.done.push({k,l:k==="pall"?"수금 완료":label,prev:{...prev,idx:c.idx,add:c.add},ns:k==="pall"?[...c.idx,...(c.add?[c.val.pays.length-1]:[])]:/^p\d+$/.test(k)?[+k.slice(1)]:null});qc.err="";}render();}
     else{if(qc.jid===j.id)qc.err="저장하지 못했어요. 인터넷 연결을 확인하고 다시 체크해 주세요.";render();}});});
 $("jvBody").addEventListener("click",e=>{const u=e.target.closest("[data-qu]");if(!u)return;const x=qc.done[+u.dataset.qu];if(!x)return;u.disabled=true;
   qcRun(viewing,async j=>{const c=qcChange(j,x.k,false,x.prev);
@@ -465,18 +473,20 @@ function renderMoneyView(j){const m=moneyOf(j.id),b=billTotal(m),u=unpaidOf(m),n
   $("jvTitle").innerHTML=`${esc(j.name)} ${settleTag(j)}`;
   let h=`<p class="sub" style="margin:0">${[sub(j),j.i.start?`시공 ${range(j)}`:"",`현장 ${JOB_STAGE[jobStage(j)]}`].filter(Boolean).join(" · ")}</p>`;
   // 수금
-  const open=m.pays.map((p,n)=>({p,n})).filter(x=>!x.p.paid),gap=b-m.pays.reduce((a,p)=>a+p.amount,0);
+  const open=m.pays.map((p,n)=>({p,n})).filter(x=>!x.p.paid),gap=planTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0),old=m.contract.vat,vt=vatOf(m);
   h+=`<div class="dsec ms-sec"><h3>수금 ${b?(u?`<span class="tag ${overdue(m).length?"late":"soon"}">미수 ${won(u)}</span>`:`<span class="tag ok">수금 완료</span>`):""}</h3>`;
   if(!b)h+=`<p class="ms-note">계약금액이 아직 없어요. <b>수정</b>에서 넣거나, 견적서를 계약으로 확정하면 들어가요.</p>`;
-  else{h+=`<dl class="kv">${kv("계약금액",`${won(net)}${m.contract.vat?` <span class="hint">+ 부가세 ${won(b-net)}</span>`:""}`)}${kv("받은 돈",won(received(m)))}</dl><div class="ms-list">`;
-    h+=m.pays.map((p,n)=>p.paid?`<div class="ms-row paid"><span class="ms-l">✓ ${esc(p.label)}</span><span class="hint">입금</span>${pdayHtml(j.id,n,p.paidOn)}<b class="num">${won(p.amount)}</b></div>`
-      :`<label class="qc"><input type="checkbox" data-qc="p${n}"><span class="ms-l">${esc(p.label)} 입금 확인</span>${open.length===1&&gap<=0?`<em class="ms-fin">→ 수금 완료</em>`:""}<span class="hint">${p.due?`${fmt(p.due)}까지`:"받을 날 없음"}</span>${p.due&&p.due<TODAY?`<span class="tag late">지남</span>`:""}<b class="num">${won(p.amount)}</b></label>`).join("");
+  else{h+=`<dl class="kv">${kv("계약금액",`${won(net)} <span class="hint">${old?`+ 부가세 ${won(vt)} (예전 방식 · 계약 전체 부가세 별도)`:"부가세 뺀 금액"}</span>`)}${!old&&vt?kv("부가세",`${won(vt)} <span class="hint">계산서 ${m.pays.filter(p=>payVat(m,p)).length}건 · 받을 돈 ${won(b)}</span>`):""}${kv("받은 돈",won(received(m)))}</dl><div class="ms-list">`;
+    const amt=p=>`<b class="num">${won(payIn(m,p))}${payVat(m,p)?`<small class="ms-vat">부가세 ${won(payVat(m,p))} 포함</small>`:""}</b>`;
+    h+=m.pays.map((p,n)=>p.paid?`<div class="ms-row paid"><span class="ms-l">✓ ${esc(p.label)}</span><span class="hint">입금</span>${pdayHtml(j.id,n,p.paidOn)}${taxChips(j.id,m,[n])}${amt(p)}</div>`
+      :`<label class="qc"><input type="checkbox" data-qc="p${n}"><span class="ms-l">${esc(p.label)} 입금 확인</span>${open.length===1&&gap<=0?`<em class="ms-fin">→ 수금 완료</em>`:""}<span class="hint">${p.due?`${fmt(p.due)}까지`:"받을 날 없음"}</span>${p.due&&p.due<TODAY?`<span class="tag late">지남</span>`:""}${taxChips(j.id,m,[n])}${amt(p)}</label>`).join("");
     // 수금 완료: 남은 일정이 2건 이상이거나, 일정이 모자라거나 없을 때(모자란 돈은 '잔금'으로 같이 적힘)
     const all=u?payAllVal(m,TODAY):null;
     if(all&&(open.length>=2||all.add))h+=`<label class="qc ms-all"><input type="checkbox" data-qc="pall"><span class="ms-l"><b>수금 완료</b></span><span class="hint">${open.length?`남은 ${open.length}건${all.add?` + 일정 없는 ${won(all.add)}`:""}`:"남은 돈"} 다 받음 · 입금일 오늘</span><b class="num">${won(all.amt)}</b></label>`;
     h+=`</div>${done("p")}`;
-    if(m.pays.length&&gap>0)h+=`<p class="ms-note">입금 일정 합계가 받을 돈보다 ${won(gap)} 적어요. <b>수금 완료</b>를 누르면 모자란 돈은 잔금으로 같이 적혀요.</p>`;
-    if(received(m))h+=`<p class="hint ms-dayh">입금 날짜를 누르면 바로 고칠 수 있어요.</p>`;
+    if(m.pays.length&&gap>0)h+=`<p class="ms-note">입금 일정 합계가 ${old?"받을 돈":"계약금액"}보다 ${won(gap)} 적어요. <b>수금 완료</b>를 누르면 모자란 돈은 잔금으로 같이 적혀요.</p>`;
+    if(old)h+=`<div class="ms-note ms-old">예전 방식이라 입금 금액에 부가세가 들어 있어요. <button type="button" class="linkish" data-vsplit="${esc(j.id)}">입금마다 계산서·현금 고르기로 바꾸기</button>${vsAsk===j.id?vsAskHtml(j.id,m):""}</div>`;
+    else if(m.pays.length)h+=`<p class="hint ms-dayh"><b>계산서</b>를 고르면 그 입금에 부가세 10%가 더해지고, <b>현금</b>은 부가세 없이 그대로예요. 안 골라도 수금 처리는 되고 나중에 바꿔도 돼요.${received(m)?" 입금 날짜를 누르면 바로 고칠 수 있어요.":""}</p>`;
 }
   if(qc.err)h+=`<p class="err">${qc.err}</p>`;
   h+=`</div>`;
@@ -550,28 +560,62 @@ document.addEventListener("change",e=>{const inp=e.target;if(!inp.matches||!inp.
   const d=inp.value,jid=inp.dataset.jid,ns=inp.dataset.pday.split(",").map(Number);if(!isDate(d)){render();return;}inp.disabled=true;
   qcRun(jid,async j=>{const m=moneyOf(j.id),ok=await qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>ns.includes(i)&&p.paid?{...p,paidOn:d}:p)}});
     pqErr=ok?"":"입금일을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요.";if(!ok&&qc.jid===j.id)qc.err=pqErr;render();});});
+/* 계산서·현금 고르기 (2026-12-30): 입금 줄(ns, 여러 줄이면 같이)마다 칩 두 개. 누르면 바로 저장, 고른 칩을 다시 누르면 미정으로.
+   예전 '부가세 별도' 계약은 입금 금액에 부가세가 이미 들어 있어서 칩 대신 표시만 */
+function taxChips(jid,m,ns){const ps=ns.map(i=>m.pays[i]).filter(Boolean);if(!ps.length)return"";
+  if(m.contract.vat)return`<span class="taxc"><span class="tag wait">부가세 포함</span></span>`;
+  const cur=ps.every(p=>p.tax===ps[0].tax)?ps[0].tax||"":"";
+  return`<span class="taxc" role="group" aria-label="부가세">${["inv","cash"].map(k=>`<button type="button" class="txb${cur===k?" on":""}" data-tax="${k}" data-jid="${esc(jid)}" data-ns="${ns.join(",")}" aria-pressed="${cur===k}" title="${k==="inv"?"계산서 끊음 · 부가세 10% 더 받음":"현금 매출 · 부가세 없음"}">${TAX_TXT[k]}</button>`).join("")}</span>`;}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-tax]");if(!b)return;e.preventDefault();
+  const jid=b.dataset.jid,ns=b.dataset.ns.split(",").map(Number),k=b.dataset.tax;b.disabled=true;
+  if(curTab==="pay"&&payInCat==="q"&&b.closest("#payDone"))ns.forEach(i=>pqTax.add(`${jid}|${i}`));
+  qcRun(jid,async j=>{const m=moneyOf(j.id);if(m.contract.vat||!ns.every(i=>m.pays[i])){render();return;}
+    const on=!ns.every(i=>m.pays[i].tax===k),pays=m.pays.map((p,i)=>{if(!ns.includes(i))return p;const q={...p};if(on)q.tax=k;else delete q.tax;return q;});
+    const ok=await qcWrite(j,{col:"money",val:{...m,pays}});
+    pqErr=ok?"":"계산서·현금을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";if(qc.jid===j.id)qc.err=ok?"":pqErr;render();});});
+/* 예전 '부가세 별도' 계약 → 입금마다 고르기: 입금 금액에서 부가세를 빼고(÷1.1) 모두 '계산서'로. 받을 돈·받은 돈은 그대로(원 단위 반올림 차이만).
+   입금 일정이 받을 돈과 딱 맞으면 반올림 차이는 마지막 줄에서 맞춰 입금 합계 = 계약금액 */
+function vatSplitVal(m){if(!m.contract.vat)return null;
+  const pays=m.pays.map(p=>({...p,amount:Math.round(p.amount/1.1),tax:"inv"}));
+  if(pays.length&&m.pays.reduce((a,p)=>a+p.amount,0)===planTotal(m))pays[pays.length-1].amount+=m.contract.amount-pays.reduce((a,p)=>a+p.amount,0);
+  return{...m,contract:{...m.contract,vat:false},pays};}
+let vsAsk="";
+function vsAskHtml(jid,m){const v=vatSplitVal(m);if(!v)return"";
+  const rows=m.pays.map((p,i)=>`${esc(p.label)} ${won(p.amount)} → ${won(v.pays[i].amount)} + 부가세 ${won(payVat(v,v.pays[i]))}`);
+  const b0=billTotal(m),b1=billTotal(v),r0=received(m),r1=received(v);
+  return`<div class="confirm ms-vs">입금 금액을 부가세 뺀 금액으로 바꾸고 모두 <b>계산서</b>로 표시해요. 현금으로 받은 입금은 바꾼 뒤 <b>현금</b>을 누르면 돼요.${rows.length?`<br>${rows.join("<br>")}`:""}<br>받을 돈 ${b0===b1?`${won(b0)} 그대로`:`${won(b0)} → ${won(b1)}`} · 받은 돈 ${r0===r1?`${won(r0)} 그대로`:`${won(r0)} → ${won(r1)}`}
+    <div class="row"><button class="btn sm" type="button" data-vsyes="${esc(jid)}">바꾸기</button><button class="btn ghost sm" type="button" data-vsno>취소</button></div></div>`;}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-vsplit]"),y=e.target.closest("[data-vsyes]"),n=e.target.closest("[data-vsno]");
+  if(a){vsAsk=vsAsk===a.dataset.vsplit?"":a.dataset.vsplit;render();return;}
+  if(n){vsAsk="";render();return;}
+  if(!y)return;y.disabled=true;
+  qcRun(y.dataset.vsyes,async j=>{const v=vatSplitVal(moneyOf(j.id));if(!v){vsAsk="";render();return;}
+    const ok=await qcWrite(j,{col:"money",val:v});if(ok)vsAsk="";if(qc.jid===j.id)qc.err=ok?"":"바꾸지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";render();});});
 /* 고객 수금 · 오늘 할 일에서 바로: [입금 확인] 그 입금 한 건, [수금 완료] 남은 돈 전부(payAllVal). 입금일 = 오늘.
    누른 줄은 이 화면을 떠날 때까지 그 자리에 '✓ · 입금일 · 되돌리기'로 남음 */
-let pq=[],pqErr="";
+let pq=[],pqErr="",pqTax=new Set();/* pqTax: 안 고름 목록에서 이번에 고른 줄(현장|번호), 화면을 떠날 때까지 그 자리에 둠 */
 function pqDo(jid,kind,n,from){
   qcRun(jid,async j=>{const m=moneyOf(j.id);let val,ent;
     if(kind==="all"){const r=payAllVal(m,TODAY);if(!r){render();return;}val=r.val;ent={jid,kind,from,amt:r.amt,undo:{idx:r.idx,add:r.add},ns:[...r.idx,...(r.add?[val.pays.length-1]:[])]};}
-    else{const p=m.pays[n];if(!p||p.paid){render();return;}val={...m,pays:m.pays.map((x,i)=>i===n?{...x,paid:true,paidOn:TODAY}:x)};ent={jid,kind,from,n,label:p.label,amt:p.amount,undo:{idx:[n],add:0},ns:[n]};}
+    else{const p=m.pays[n];if(!p||p.paid){render();return;}val={...m,pays:m.pays.map((x,i)=>i===n?{...x,paid:true,paidOn:TODAY}:x)};ent={jid,kind,from,n,label:p.label,amt:payIn(m,p),undo:{idx:[n],add:0},ns:[n]};}
     if(await qcWrite(j,{col:"money",val})){pq.push(ent);pqErr="";}else pqErr="저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";render();});}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-pq]");
   if(b){b.disabled=true;pqDo(b.dataset.jid,b.dataset.pq,+b.dataset.n||0,curTab);return;}
   const u=e.target.closest("[data-pqu]"),x=u&&pq[+u.dataset.pqu];if(!x)return;u.disabled=true;
   qcRun(x.jid,async j=>{if(await qcWrite(j,{col:"money",val:payUndoVal(moneyOf(j.id),x.undo)})){pq=pq.filter(y=>y!==x);pqErr="";}else pqErr="되돌리지 못했어요. 다시 눌러 주세요.";render();});});
+const pqAmt=x=>{const m=moneyOf(x.jid);return x.ns.reduce((a,i)=>a+(m.pays[i]?payIn(m,m.pays[i]):0),0);};/* 계산서를 고르면 부가세까지 */
 const pqFind=(kind,jid,n)=>pq.find(x=>x.kind===kind&&x.jid===jid&&(kind==="all"||x.n===n));
 function pqDone(x,txt){const m=moneyOf(x.jid),p=m.pays[x.ns[0]];
-  return`<span class="pq-ok">✓ ${txt}</span><span class="pq-day"><span class="hint">입금일</span>${pdayHtml(x.jid,x.ns.join(","),p&&p.paidOn)}</span><button type="button" class="linkish pq-undo" data-pqu="${pq.indexOf(x)}">되돌리기</button>`;}
+  return`<span class="pq-ok">✓ ${txt}</span><span class="pq-day"><span class="hint">입금일</span>${pdayHtml(x.jid,x.ns.join(","),p&&p.paidOn)}</span>${taxChips(x.jid,m,x.ns)}<button type="button" class="linkish pq-undo" data-pqu="${pq.indexOf(x)}">되돌리기</button>`;}
 function dueTag(p){if(!p.due)return`<span class="tag wait">날짜 미정</span>`;const n=dayDiff(TODAY,p.due);
   if(n<0)return`<span class="tag late">지연 ${-n}일</span>`;if(n===0)return`<span class="tag soon">오늘</span>`;
   return`<span class="tag ${n<=7?"soon":"wait"}">D-${n}</span>`;}
-let payCat="open";
+let payCat="open",payInCat="30";
+/* 금액 칸: 계산서를 고른 입금은 부가세까지 더한 금액 + 작은 글씨로 부가세 */
+const payAmtHtml=(m,p)=>`${won(payIn(m,p))}${payVat(m,p)?`<small class="ms-vat">부가세 ${won(payVat(m,p))} 포함</small>`:""}`;
 function renderPay(){
-  const t=payTotals(),vat=jobs.reduce((s,j)=>{const m=moneyOf(j.id);return s+billTotal(m)-m.contract.amount;},0);
-  // 받을 돈은 고객이 실제로 낼 돈(부가세 별도 계약은 부가세 포함), 기간 없이 전체. 결산 매출은 부가세 뺀 금액을 시공 시작 달로 나눔
+  const t=payTotals(),vat=jobs.reduce((s,j)=>s+vatOf(moneyOf(j.id)),0);
+  // 받을 돈은 고객이 실제로 낼 돈(계산서를 고른 입금·예전 부가세 별도 계약은 부가세 포함), 기간 없이 전체. 결산 매출은 부가세 뺀 금액을 시공 시작 달로 나눔
   $("payTiles").innerHTML=`<div class="tile"><small>받을 돈 (전체)</small><b>${won(t.bill)}</b>${vat?`<small>부가세 ${won(vat)} 포함</small>`:""}</div>
     <div class="tile"><small>받은 돈</small><b>${won(t.recv)}</b></div>
     <div class="tile ${t.unpaid?"warn":""}"><small>미수금</small><b>${won(t.unpaid)}</b></div>
@@ -580,25 +624,34 @@ function renderPay(){
   $("payEmpty").hidden=withM.length>0;
   $("payQErr").hidden=!pqErr;$("payQErr").textContent=pqErr;
   const todo=withM.flatMap(x=>x.m.pays.map((p,n)=>({...x,p,n,q:pqFind("one",x.j.id,n)})).filter(o=>!o.p.paid||o.q)).sort((a,b)=>(a.p.due||"9999").localeCompare(b.p.due||"9999"));
-  $("payTodo").innerHTML=todo.length?todo.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"${x.q?` class="pq-row"`:""}><td><span class="d">${fmtW(x.p.due)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${won(x.p.amount)}</td>
+  $("payTodo").innerHTML=todo.length?todo.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"${x.q?` class="pq-row"`:""}><td><span class="d">${fmtW(x.p.due)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${payAmtHtml(x.m,x.p)}</td>
       <td class="pq-cell"><div class="cell">${x.q?pqDone(x.q,"입금 확인"):`${dueTag(x.p)}<button type="button" class="btn ghost sm pq-btn" data-pq="one" data-jid="${esc(x.j.id)}" data-n="${x.n}">입금 확인</button>`}</div></td></tr>`).join("")
     :`<tr><td colspan="5" class="hint">받기로 한 입금 일정이 없어요.</td></tr>`;
-  const done=withM.flatMap(x=>x.m.pays.filter(p=>p.paid&&p.paidOn&&p.paidOn>=addDays(TODAY,-30)).map(p=>({...x,p}))).sort((a,b)=>b.p.paidOn.localeCompare(a.p.paidOn));
-  $("payDone").innerHTML=done.length?done.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"><td><span class="d">${fmtW(x.p.paidOn)}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${won(x.p.amount)}</td></tr>`).join("")
-    :`<tr><td colspan="4" class="hint">최근 30일 동안 들어온 입금이 없어요.</td></tr>`;
+  // 입금 내역: 최근 30일 / 계산서·현금 안 고른 입금(기간 없이 전체, 예전 부가세 별도 계약은 빼고). 칩을 누르면 바로 저장
+  const paidAll=withM.flatMap(x=>x.m.pays.map((p,n)=>({...x,p,n})).filter(o=>o.p.paid&&o.p.amount>0));
+  const undec=paidAll.filter(o=>!o.m.contract.vat&&!o.p.tax);
+  if(payInCat==="q"&&!undec.length&&!pqTax.size)payInCat="30";
+  const done=(payInCat==="q"?paidAll.filter(o=>!o.m.contract.vat&&(!o.p.tax||pqTax.has(`${o.j.id}|${o.n}`))):paidAll.filter(o=>o.p.paidOn&&o.p.paidOn>=addDays(TODAY,-30))).sort((a,b)=>(b.p.paidOn||"").localeCompare(a.p.paidOn||""));
+  $("payInCats").innerHTML=[["30","최근 30일",paidAll.filter(o=>o.p.paidOn&&o.p.paidOn>=addDays(TODAY,-30)).length],["q","계산서·현금 안 고름",undec.length]].map(([k,l,n])=>`<button class="chip${k===payInCat?" on":""}${k==="q"&&n?" warn":""}" type="button" data-payin="${k}" aria-pressed="${k===payInCat}">${l} <b>${n}</b></button>`).join("");
+  const sumBy=k=>done.filter(o=>!o.m.contract.vat&&(o.p.tax||"")===k),sw=a=>a.reduce((s,o)=>s+payIn(o.m,o.p),0);
+  const inv=sumBy("inv"),cash=sumBy("cash"),und=sumBy(""),olds=done.filter(o=>o.m.contract.vat);
+  $("payInSum").innerHTML=done.length?[inv.length?`계산서 ${inv.length}건 <b>${won(sw(inv))}</b> (부가세 ${won(inv.reduce((s,o)=>s+payVat(o.m,o.p),0))} 포함)`:"",cash.length?`현금 ${cash.length}건 <b>${won(sw(cash))}</b>`:"",und.length?`안 고름 ${und.length}건 <b>${won(sw(und))}</b>`:"",olds.length?`예전 부가세 별도 ${olds.length}건 ${won(sw(olds))}`:""].filter(Boolean).join(" · "):"";
+  $("payDone").innerHTML=done.length?done.map(x=>`<tr data-j="${esc(x.j.id)}" tabindex="0"><td><span class="d">${x.p.paidOn?fmtW(x.p.paidOn):"날짜 없음"}</span></td><td class="job"><b>${esc(x.j.name)}</b></td><td>${esc(x.p.label)}</td><td class="num push">${payAmtHtml(x.m,x.p)}</td><td class="tx-cell">${taxChips(x.j.id,x.m,[x.n])}</td></tr>`).join("")
+    :`<tr><td colspan="5" class="hint">${payInCat==="q"?"계산서·현금을 안 고른 입금이 없어요.":"최근 30일 동안 들어온 입금이 없어요."}</td></tr>`;
   // 현장별 수금: 정산 중 / 정산 종료(받을 돈 다 받음)로 나눔
   const perAll=withM.filter(x=>billTotal(x.m)>0),doneN=perAll.filter(x=>settledM(x.m)).length,lastIn=m=>m.pays.map(p=>p.paidOn||"").sort().pop()||"";
   $("payCats").innerHTML=perAll.length?[["open","정산 중",perAll.length-doneN],["done","정산 종료",doneN]].map(([k,l,n])=>`<button class="chip${k===payCat?" on":""}" type="button" data-paycat="${k}" aria-pressed="${k===payCat}">${l} <b>${n}</b></button>`).join(""):"";
   const perJob=perAll.filter(x=>pqFind("all",x.j.id)?payCat==="open":settledM(x.m)===(payCat==="done")).sort((a,b)=>payCat==="done"?lastIn(b.m).localeCompare(lastIn(a.m)):unpaidOf(b.m)-unpaidOf(a.m)||a.j.name.localeCompare(b.j.name));
   $("payJobs").innerHTML=perJob.length?perJob.map(({j,m})=>{const u=unpaidOf(m),next=m.pays.filter(p=>!p.paid&&p.due).map(p=>p.due).sort()[0];
-    const gap=billTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0),q=pqFind("all",j.id);
+    const gap=planTotal(m)-m.pays.reduce((a,p)=>a+p.amount,0),q=pqFind("all",j.id);
     if(q)return`<tr data-j="${esc(j.id)}" tabindex="0" class="pq-row"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small></td><td class="num" data-l="받을 돈">${won(billTotal(m))}</td><td class="num" data-l="받은 돈">${won(received(m))}</td><td class="num" data-l="미수금">0원</td>
-      <td class="full pq-cell"><div class="cell">${pqDone(q,`수금 완료 · ${won(q.amt)} 받음`)}</div></td></tr>`;
+      <td class="full pq-cell"><div class="cell">${pqDone(q,`수금 완료 · ${won(pqAmt(q))} 받음`)}</div></td></tr>`;
     return`<tr data-j="${esc(j.id)}" tabindex="0"><td class="job"><b>${esc(j.name)}</b><small>${sub(j)}</small></td><td class="num" data-l="받을 돈">${won(billTotal(m))}</td><td class="num" data-l="받은 돈">${won(received(m))}</td><td class="num" data-l="미수금">${u?`<b>${won(u)}</b>`:"0원"}</td>
       <td class="full"><div class="cell">${settledM(m)?`<span class="tag st-end">정산 종료</span>`:payTag(j)}${next?`<span class="hint">다음 ${fmt(next)}</span>`:""}${gap>0&&u?`<span class="hint">일정 없는 금액 ${won(gap)}</span>`:""}${u?`<button type="button" class="btn sm pq-btn pq-all" data-pq="all" data-jid="${esc(j.id)}">수금 완료</button>`:""}</div></td></tr>`}).join("")
     :`<tr><td colspan="5" class="hint">${!perAll.length?"계약금액을 넣은 현장이 없어요.":payCat==="done"?"정산이 끝난 현장이 아직 없어요.":"정산 중인 현장이 없어요."}</td></tr>`;
 }
 document.addEventListener("click",e=>{const c=e.target.closest("[data-paycat]");if(!c)return;payCat=c.dataset.paycat;renderPay();});
+document.addEventListener("click",e=>{const c=e.target.closest("[data-payin]");if(!c)return;payInCat=c.dataset.payin;pqTax.clear();renderPay();});
 
 /* 거래처 정산 (관리자): 현장 매입 중 거래처를 적은 것만 모아 거래처별 줄 돈(미지급)과 입고 대기를 봄. 지급·입고 체크는 그 현장 매입 줄에 저장 */
 let vdErr="",vdUndo=null;const vdOpen=new Set();
@@ -852,7 +905,7 @@ function renderSales(){
   const yms=salesM?[`${salesY}-${pad(salesM)}`]:yearMonths(salesY),inPer=j=>yms.includes(jobMonth(j));
   const sel=counted.filter(inPer),undated=counted.filter(j=>!jobMonth(j)).length;
   const rev=a=>a.reduce((s,j)=>s+moneyOf(j.id).contract.amount,0),buy=a=>a.reduce((s,j)=>s+jobBuy(j),0);
-  const cashIn=list=>jobs.reduce((s,j)=>s+moneyOf(j.id).pays.filter(p=>p.paid&&list.includes((p.paidOn||"").slice(0,7))).reduce((a,p)=>a+p.amount,0),0);
+  const cashIn=list=>jobs.reduce((s,j)=>{const m=moneyOf(j.id);return s+m.pays.filter(p=>p.paid&&list.includes((p.paidOn||"").slice(0,7))).reduce((a,p)=>a+payIn(m,p),0);},0);
   const labP=list=>expSum(list,"lab"),miss=labMiss(yms,counted);
   const RDm=revDir(),RD=expSum(yms,"rev"),EB=expSum(yms,"buy"),R=revTot(yms,counted,RDm),B=buy(sel)+EB,L=labP(yms),C=B+L,E=expSum(yms,"etc"),J=expSum(yms,"jap"),P=R-C-E-J;
   const ofR=(v,t="")=>R?`<small class="ofr">매출의 <em>${pct(v,R)}</em>${t}</small>`:"";
@@ -1777,10 +1830,10 @@ function extraRow(x={date:"",people:1,note:""}){const n=extraSeq++;const div=doc
 let mSeq=0;
 const opt=(list,v)=>list.concat(v&&!list.includes(v)?[v]:[]).map(x=>`<option ${x===v?"selected":""}>${esc(x)}</option>`).join("");
 function payRow(p){const n=mSeq++;const div=document.createElement("div");div.className="pay-row";
-  if(!p){const cur=readMoney(),used=$("mo-pays").children.length,left=billTotal(cur)-cur.pays.reduce((a,x)=>a+x.amount,0);
+  if(!p){const cur=readMoney(),used=$("mo-pays").children.length,left=planTotal(cur)-cur.pays.reduce((a,x)=>a+x.amount,0);
     p={label:used===0?"계약금":"잔금",amount:used>0&&left>0?left:0,due:"",paid:false,paidOn:""};}
   if(p.auto)div.dataset.auto=p.auto;
-  div.innerHTML=`<label>구분<select id="p-l${n}">${opt(PAY_LABELS,p.label)}</select></label><label>금액(원)<input class="won" inputmode="numeric" id="p-a${n}" value="${comma(p.amount)}" placeholder="0"></label><label><span>받을 날 <small class="hint auto-h"${p.auto&&!p.paid?"":" hidden"}>자동 · ${AUTO_TXT[p.auto]||""}</small></span><input type="date" class="due" id="p-d${n}" value="${esc(p.due)}"></label><label class="check"><input type="checkbox" class="paid" id="p-x${n}" ${p.paid?"checked":""}>입금됨</label><label>입금일<input type="date" class="paidOn" id="p-o${n}" value="${esc(p.paidOn)}"></label><button class="btn del sm" type="button">삭제</button>`;
+  div.innerHTML=`<label>구분<select id="p-l${n}">${opt(PAY_LABELS,p.label)}</select></label><label>금액(원)<input class="won" inputmode="numeric" id="p-a${n}" value="${comma(p.amount)}" placeholder="0"></label><label class="tax">부가세<select class="ptax" id="p-t${n}">${[["","미정"],["inv","계산서"],["cash","현금"]].map(([v,l])=>`<option value="${v}"${(p.tax||"")===v?" selected":""}>${l}</option>`).join("")}</select></label><label><span>받을 날 <small class="hint auto-h"${p.auto&&!p.paid?"":" hidden"}>자동 · ${AUTO_TXT[p.auto]||""}</small></span><input type="date" class="due" id="p-d${n}" value="${esc(p.due)}"></label><label class="check"><input type="checkbox" class="paid" id="p-x${n}" ${p.paid?"checked":""}>입금됨</label><label>입금일<input type="date" class="paidOn" id="p-o${n}" value="${esc(p.paidOn)}"></label><button class="btn del sm" type="button">삭제</button>`;
   div.querySelector("button").onclick=()=>{div.remove();moneySummary();};
   div.querySelector(".paid").onchange=e=>{if(e.target.checked&&!div.querySelector(".paidOn").value)div.querySelector(".paidOn").value=TODAY;moneySummary();};
   div.querySelector(".paidOn").onchange=e=>{if(e.target.value)div.querySelector(".paid").checked=true;moneySummary();};
@@ -1799,20 +1852,28 @@ function costRow(x={cat:COST_CATS[0],amount:0,note:"",d:TODAY}){const n=mSeq++;c
   $("mo-costs").appendChild(div);}
 function readMoney(){
   return normMoney({contract:{date:$("mo-date").value,amount:toNum($("mo-amount").value),vat:$("mo-vat").checked},
-    pays:[...$("mo-pays").children].map(r=>({label:r.querySelector("select").value,amount:toNum(r.querySelector(".won").value),due:r.querySelector(".due").value,paid:r.querySelector(".paid").checked,paidOn:r.querySelector(".paidOn").value,auto:r.dataset.auto||""})).filter(p=>p.amount>0||p.due),
+    pays:[...$("mo-pays").children].map(r=>({label:r.querySelector("select").value,amount:toNum(r.querySelector(".won").value),due:r.querySelector(".due").value,paid:r.querySelector(".paid").checked,paidOn:r.querySelector(".paidOn").value,auto:r.dataset.auto||"",tax:r.querySelector(".ptax").value})).filter(p=>p.amount>0||p.due),
     costs:[...$("mo-costs").children].map(r=>{const q=c=>r.querySelector(c);
       return{cat:q("select").value,amount:toNum(q(".won").value),note:q(".note input").value.trim(),v:q(".vend").value,d:q(".cd").value,due:q(".cdue").value,
         got:q(".cgot").checked?(r.dataset.got||TODAY):"",paid:q(".cpaid").checked,paidOn:q(".cpaidOn").value};}).filter(x=>x.amount>0||x.note)});}
-function moneySummary(){if(!isAdmin)return;const m=readMoney(),t=billTotal(m),r=received(m),c=costSum(m),p=m.contract.amount-c;
-  const sched=m.pays.reduce((a,x)=>a+x.amount,0);
-  let h=`<span>받을 돈 <b>${won(t)}</b>${m.contract.vat?` <small>부가세 ${won(t-m.contract.amount)} 포함</small>`:""}</span><span>받은 돈 <b>${won(r)}</b></span><span>미수금 <b>${won(Math.max(0,t-r))}</b></span>${c?`<span>매입 <b>${won(c)}</b></span><span>이익 <b class="${p<0?"neg":""}">${won(p)}</b> <small>${pct(p,m.contract.amount)}</small></span>`:""}`;
-  if(t&&sched!==t)h+=`<span class="hint" style="flex-basis:100%">입금 일정 합계가 받을 돈보다 ${won(Math.abs(t-sched))} ${sched<t?"적어요":"많아요"}.</span>`;
+function moneySummary(){if(!isAdmin)return;const m=readMoney(),t=billTotal(m),r=received(m),c=costSum(m),p=m.contract.amount-c,old=m.contract.vat;
+  const sched=m.pays.reduce((a,x)=>a+x.amount,0),plan=planTotal(m),und=old?0:m.pays.filter(x=>x.paid&&!x.tax).length;
+  $("sec-money").classList.toggle("old",old);
+  let h=`<span>받을 돈 <b>${won(t)}</b>${t>m.contract.amount?` <small>부가세 ${won(t-m.contract.amount)} 포함</small>`:""}</span><span>받은 돈 <b>${won(r)}</b></span><span>미수금 <b>${won(Math.max(0,t-r))}</b></span>${c?`<span>매입 <b>${won(c)}</b></span><span>이익 <b class="${p<0?"neg":""}">${won(p)}</b> <small>${pct(p,m.contract.amount)}</small></span>`:""}`;
+  if(plan&&sched!==plan)h+=`<span class="hint" style="flex-basis:100%">입금 일정 합계가 ${old?"받을 돈":"계약금액"}보다 ${won(Math.abs(plan-sched))} ${sched<plan?"적어요":"많아요"}.${old?"":" (입금 금액은 부가세 뺀 금액으로 적어요)"}</span>`;
+  if(und)h+=`<span class="hint" style="flex-basis:100%">받은 입금 ${und}건은 계산서·현금을 아직 안 골랐어요.</span>`;
   $("mo-sum").innerHTML=h;}
 function fillMoney(j){if(!isAdmin)return;const m=j?moneyOf(j.id):normMoney();
   $("mo-date").value=m.contract.date;$("mo-amount").value=comma(m.contract.amount);$("mo-vat").checked=m.contract.vat;
+  /* '부가세 별도' 칸은 예전에 체크해 둔 현장에서만 보임 (2026-12-30부터 계약금액은 늘 부가세 뺀 금액, 부가세는 입금마다) */
+  $("mo-oldBox").hidden=!m.contract.vat;$("mo-oldBox").querySelector("label.check").hidden=false;$("mo-vsplit").hidden=false;$("mo-vsHint").textContent="";
   $("mo-pays").innerHTML="";m.pays.forEach(p=>payRow(p));$("mo-costs").innerHTML="";m.costs.forEach(x=>costRow(x));
   moneySummary();}
 $("addPay").onclick=()=>{payRow();moneySummary();};
+$("mo-vsplit").onclick=()=>{const cur=readMoney();if(!cur.contract.vat)return;const v=vatSplitVal(cur);
+  $("mo-vat").checked=false;$("mo-pays").innerHTML="";v.pays.forEach(p=>payRow(p));
+  $("mo-oldBox").querySelector("label.check").hidden=true;$("mo-vsplit").hidden=true;
+  $("mo-vsHint").textContent="입금 금액을 부가세 뺀 금액으로 바꾸고 모두 계산서로 골라 뒀어요. 현금으로 받은 건 현금으로 바꾸고 저장을 눌러 주세요.";moneySummary();};
 $("addCost").onclick=()=>costRow();
 document.addEventListener("input",e=>{const el=e.target;if(el.classList&&el.classList.contains("won")){const n=toNum(el.value);el.value=comma(n);}
   if(el.classList&&el.classList.contains("swon")){const n=toNum(el.value);el.value=(el.value.trim().startsWith("-")?"-":"")+comma(n);}
@@ -1969,7 +2030,7 @@ $("saveBtn").onclick=async()=>{const name=$("f-name").value.trim();
   finally{$("saveBtn").disabled=false;$("saveBtn").textContent="저장"}};
 document.addEventListener("click",e=>{const c=e.target.closest("[data-cat]");if(c){boardCat=boardCat===c.dataset.cat?"":c.dataset.cat;if(curTab!=="board")tab("board");render();return;}
   const t=e.target.closest("[data-tab]");if(t){tab(t.dataset.tab);return;}
-  if(e.target.closest("[data-pq],[data-pqu],.pday"))return;
+  if(e.target.closest("[data-pq],[data-pqu],[data-tax],.pday"))return;
   const r=e.target.closest("[data-j]");if(r){const j=jobs.find(x=>x.id===r.dataset.j);if(j)openView(j,r.dataset.mode);}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"){if(e.target.closest&&e.target.closest("button,input,label.pday"))return;const r=e.target.closest&&e.target.closest("tr[data-j],li[data-j]");if(r){const j=jobs.find(x=>x.id===r.dataset.j);if(j)openView(j);}}});
 /* 오늘 할 일 (홈): 앱을 열면 먼저 보이는 화면. 오늘·내일·앞으로 7일 일정, 확인할 일 */
@@ -1994,8 +2055,8 @@ function homeAlerts(){const A=[],live=jobs.filter(j=>!ended(j)),it=(j,more,mode)
   add("late","시공 7일 안, 생산 완료 전",live.filter(j=>["dwg","prd"].includes(fs(j))&&j.i.start&&j.i.start<=wk).map(j=>it(j,`시공 ${fmt(j.i.start)} · 지금 ${FLOW_NAME[fs(j)]}`)),"곳");
   add("late","납기가 시공 시작보다 늦음",live.filter(prLate).map(j=>it(j,`납기 ${fmt(j.i.fl.pr.due)} · 시공 ${fmt(j.i.start)}`)),"곳");
   if(isAdmin)add("late","입금 지연",jobs.flatMap(j=>{const m=moneyOf(j.id);return overdue(m).map(p=>({j,p,n:m.pays.indexOf(p)}));}).sort((a,b)=>a.p.due.localeCompare(b.p.due))
-    .map(x=>`<span class="pq-al">${jBtn(x.j).replace("<button ",`<button data-mode="money" `)} <span class="hint">${esc(x.p.label)} ${won(x.p.amount)} · ${dayDiff(x.p.due,TODAY)}일 지남</span><button type="button" class="btn ghost sm pq-btn" data-pq="one" data-jid="${esc(x.j.id)}" data-n="${x.n}">입금 확인</button></span>`),"건",["pay","고객 수금 보기"],
-    pq.filter(q=>q.kind==="one"&&q.from==="home").map(q=>{const j=jobs.find(y=>y.id===q.jid);return j?`<span class="pq-al pq-row"><b>${esc(j.name)}</b> ${pqDone(q,`${esc(q.label)} ${won(q.amt)} 입금 확인`)}</span>`:"";}));
+    .map(x=>`<span class="pq-al">${jBtn(x.j).replace("<button ",`<button data-mode="money" `)} <span class="hint">${esc(x.p.label)} ${won(payIn(moneyOf(x.j.id),x.p))} · ${dayDiff(x.p.due,TODAY)}일 지남</span><button type="button" class="btn ghost sm pq-btn" data-pq="one" data-jid="${esc(x.j.id)}" data-n="${x.n}">입금 확인</button></span>`),"건",["pay","고객 수금 보기"],
+    pq.filter(q=>q.kind==="one"&&q.from==="home").map(q=>{const j=jobs.find(y=>y.id===q.jid);return j?`<span class="pq-al pq-row"><b>${esc(j.name)}</b> ${pqDone(q,`${esc(q.label)} ${won(pqAmt(q))} 입금 확인`)}</span>`:"";}));
   if(isAdmin){const cw=costList().filter(o=>gotWait(o.x)),lbl=o=>`${o.x.v?esc(o.x.v):esc(o.x.cat)}${o.x.note?` ${esc(o.x.note)}`:""}`;
     add("late","입고 예정일 지남 (입고 확인 안 함)",cw.filter(o=>o.x.due<TODAY).sort((a,b)=>a.x.due.localeCompare(b.x.due)).map(o=>it(o.j,`${lbl(o)} · 예정 ${fmt(o.x.due)}`,"money")),"건",["vend","거래처 정산 보기"]);
     add("late","입고 예정이 시공 시작보다 늦음",cw.filter(o=>o.x.due>=TODAY&&o.j.i.start&&o.j.i.start>=TODAY&&o.x.due>o.j.i.start).map(o=>it(o.j,`${lbl(o)} · 입고 ${fmt(o.x.due)} · 시공 ${fmt(o.j.i.start)}`,"money")),"건",["vend","거래처 정산 보기"]);}
@@ -2060,7 +2121,7 @@ const VIEWS=Object.values(GROUPS).flat(),ADMIN_VIEWS=VIEWS.filter(v=>!STAFF_VIEW
 const groupOf=v=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(v));
 let lastSub={};try{lastSub=JSON.parse(localStorage.getItem("nest-sub")||"{}")||{}}catch(e){}
 function tab(which){if(crewAs||acctWait()){showMine();return;}$("view-mine").hidden=true;
-  if(!VIEWS.includes(which)||(!isAdmin&&ADMIN_VIEWS.includes(which)))which="board";if(which!==curTab&&(pq.length||pqErr)){pq=[];pqErr="";if(loaded)setTimeout(render,0);}curTab=which;
+  if(!VIEWS.includes(which)||(!isAdmin&&ADMIN_VIEWS.includes(which)))which="board";if(which!==curTab&&(pq.length||pqErr||pqTax.size)){pq=[];pqErr="";pqTax.clear();if(loaded)setTimeout(render,0);}curTab=which;
   const g=groupOf(which);lastSub[g]=which;
   VIEWS.forEach(v=>{$("tab-"+v).setAttribute("aria-selected",v===which);$("view-"+v).hidden=v!==which;});
   Object.keys(GROUPS).forEach(k=>{$("sub-"+k).hidden=k!==g;if(k===g)$("nav-"+k).setAttribute("aria-current","page");else $("nav-"+k).removeAttribute("aria-current");});
@@ -2544,10 +2605,10 @@ function backupSheets(){
     {name:"AS 방문",cols:[["현장",18,"s"],["날짜",12,"d"],["담당",12,"s"],["내용",40,"s"],["완료",7,"s"]],
       rows:list.flatMap(j=>j.f.as.map(a=>[j.name,a.date||"",a.crew||"",a.note||"",OX(a.done)]))}];
   if(isAdmin){
-    sheets.push({name:"수금",cols:[["현장",18,"s"],["계약일",12,"d"],["계약금액",14,"w"],["VAT 별도",9,"s"],["청구 합계",14,"w"],["받은 돈",14,"w"],["미수금",14,"w"]],
-      rows:list.filter(j=>hasMoney(moneyOf(j.id))).map(j=>{const m=moneyOf(j.id);return[j.name,m.contract.date,m.contract.amount,OX(m.contract.vat),billTotal(m),received(m),unpaidOf(m)];})});
-    sheets.push({name:"입금 내역",cols:[["현장",18,"s"],["구분",9,"s"],["금액",14,"w"],["받을 날",12,"d"],["입금",7,"s"],["입금일",12,"d"]],
-      rows:list.flatMap(j=>moneyOf(j.id).pays.map(p=>[j.name,p.label,p.amount,p.due,OX(p.paid),p.paidOn]))});
+    sheets.push({name:"수금",cols:[["현장",18,"s"],["계약일",12,"d"],["계약금액(부가세 뺀)",16,"w"],["부가세",12,"w"],["받을 돈",14,"w"],["받은 돈",14,"w"],["미수금",14,"w"],["예전 부가세 별도",10,"s"]],
+      rows:list.filter(j=>hasMoney(moneyOf(j.id))).map(j=>{const m=moneyOf(j.id);return[j.name,m.contract.date,m.contract.amount,vatOf(m),billTotal(m),received(m),unpaidOf(m),m.contract.vat?"O":""];})});
+    sheets.push({name:"입금 내역",cols:[["현장",18,"s"],["구분",9,"s"],["금액",14,"w"],["계산서·현금",12,"s"],["부가세",12,"w"],["받을 돈(부가세 포함)",16,"w"],["받을 날",12,"d"],["입금",7,"s"],["입금일",12,"d"]],
+      rows:list.flatMap(j=>{const m=moneyOf(j.id);return m.pays.map(p=>[j.name,p.label,p.amount,m.contract.vat?"예전 부가세 포함":TAX_TXT[p.tax]||"미정",payVat(m,p),payIn(m,p),p.due,OX(p.paid),p.paidOn]);})});
     sheets.push({name:"매입",cols:[["현장",18,"s"],["항목",16,"s"],["거래처",16,"s"],["금액",14,"w"],["메모",36,"s"],["매입일",12,"d"],["입고 예정",12,"d"],["입고일",12,"d"],["거래처 지급",9,"s"],["지급일",12,"d"]],
       rows:list.flatMap(j=>jobCosts(j).map(x=>[j.name,x.cat,x.v||"",x.amount,x.note,x.d||"",x.due||"",x.got||"",isVend(x)?OX(x.paid):"",x.paidOn||""]))});
     if(pay08)sheets.push(...wageSheets());
