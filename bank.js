@@ -88,15 +88,18 @@ const guessCat=t=>{const s=[t.r1,t.r2,t.r3,t.r4,t.memo].join(" ");const c=BANK_C
 
 /* 한 번 그릴 때 한 번만 모으는 후보: 안 받은 입금, 안 준 거래처 매입, 지급 전 시공자 정산(이번 달 포함 3달) */
 function bankCtx(){
-  const pays=[];jobs.forEach(j=>{const m=moneyOf(j.id),open=m.pays.map((p,i)=>({p,i})).filter(o=>!o.p.paid&&o.p.amount>0);
-    open.forEach(o=>pays.push({j,idx:[o.i],sum:o.p.amount,label:o.p.label,due:o.p.due}));
-    if(open.length>1)pays.push({j,idx:open.map(o=>o.i),sum:open.reduce((a,o)=>a+o.p.amount,0),label:`안 받은 ${open.length}건 모두`,due:""});});
+  /* 입금 금액 = 부가세 뺀 금액(계산서를 고른 줄은 부가세까지). 계산서·현금을 안 고른 줄은 부가세 10%를 더한 금액도 후보(tax:'inv' → 맞으면 계산서로 표시) */
+  const pays=[];jobs.forEach(j=>{const m=moneyOf(j.id),open=m.pays.map((p,i)=>({p,i})).filter(o=>!o.p.paid&&o.p.amount>0),vt=o=>!m.contract.vat&&!o.p.tax;
+    const add=(os,label,due)=>{pays.push({j,idx:os.map(o=>o.i),sum:os.reduce((a,o)=>a+payIn(m,o.p),0),label,due});
+      if(os.some(vt))pays.push({j,idx:os.map(o=>o.i),sum:os.reduce((a,o)=>a+(vt(o)?o.p.amount+Math.round(o.p.amount/10):payIn(m,o.p)),0),label:`${label} (계산서 · 부가세 포함)`,due,tax:"inv"});};
+    open.forEach(o=>add([o],o.p.label,o.p.due));
+    if(open.length>1)add(open,`안 받은 ${open.length}건 모두`,"");});
   const vend={};costList().filter(o=>isVend(o.x)&&!o.x.paid&&o.x.amount>0).forEach(o=>(vend[o.x.v]??=[]).push(o));
   const wages=[];if(pay08){for(let k=0;k<3;k++){const d=addDays(TODAY.slice(0,8)+"01",-1*k*28),y=+d.slice(0,4),m=+d.slice(5,7);
     if(wages.some(w=>w.y===y&&w.m===m))continue;const W=wageMonth(y,m);
     W.people.filter(p=>!p.paid&&p.total>0).forEach(p=>wages.push({y,m,n:p.n,total:p.total}));}}
   /* 이미 손으로 적어 둔 것 (처음 가져올 때 겹침): 입금 확인한 입금, 지급 체크한 매입, 통장에서 넣지 않은 회사 지출, 지급 완료한 시공자 정산 */
-  const paid=[];jobs.forEach(j=>moneyOf(j.id).pays.forEach(p=>{if(p.paid&&p.amount>0)paid.push({j,amount:p.amount,day:p.paidOn,label:p.label});}));
+  const paid=[];jobs.forEach(j=>{const m=moneyOf(j.id);m.pays.forEach(p=>{if(p.paid&&p.amount>0)paid.push({j,amount:payIn(m,p),day:p.paidOn,label:p.label});});});
   const gave=costList().filter(o=>o.x.paid&&o.x.amount>0).map(o=>({amount:o.x.amount,day:o.x.paidOn||"",l:`${o.x.v||o.x.cat} · ${o.j.name}`}));
   expenses.filter(x=>!x.bank_id&&!x.repeat&&x.amount>0&&expKind(x)!=="rev").forEach(x=>gave.push({amount:x.amount,day:x.day,l:`회사 지출 ${x.cat}`}));
   Object.entries(wage.months||{}).forEach(([ym,r])=>Object.entries(r.p||{}).forEach(([n,o])=>{if(o.paid&&o.snap&&+o.snap.total>0)gave.push({amount:+o.snap.total,day:o.paid,l:`시공자 정산 ${n} ${+ym.slice(5)}월`});}));
@@ -199,9 +202,11 @@ async function bankApply(t,a){
     expenses=expenses.filter(x=>x.id!==id);expenses.push(normExp(row));if(a.rem)await bankRemember(t,{t:"exp",cat:a.cat});return"";}
   if(a.t==="pay"){const j=jobs.find(x=>x.id===a.jid);if(!j)return"현장을 찾지 못했어요.";const m0=moneyOf(j.id);
     const amt=a.idx.map(i=>m0.pays[i]?m0.pays[i].amount:0),lbl=a.idx.map(i=>m0.pays[i]?m0.pays[i].label:"").join("·");
-    const e=await bankClaim(t,"done",{t:"pay",jid:j.id,idx:a.idx,amt,day:t.day,l:`고객 입금 · ${j.name} ${lbl}`});if(e)return e;
+    /* 부가세 10%를 더한 금액과 맞은 입금(a.tax 'inv')은 안 고른 줄을 계산서로 표시. 되돌리면 그 표시도 지움(txi) */
+    const txi=a.tax==="inv"&&!m0.contract.vat?a.idx.filter(i=>m0.pays[i]&&!m0.pays[i].tax):[];
+    const e=await bankClaim(t,"done",{t:"pay",jid:j.id,idx:a.idx,amt,day:t.day,...(txi.length?{txi}:{}),l:`고객 입금 · ${j.name} ${lbl}${txi.length?" (계산서)":""}`});if(e)return e;
     const ok=await qcDo(async()=>{const m=moneyOf(j.id);if(a.idx.some((i,k)=>!m.pays[i]||m.pays[i].paid||m.pays[i].amount!==amt[k]))return false;
-      return qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>a.idx.includes(i)?{...p,paid:true,paidOn:t.day}:p)}});});
+      return qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>a.idx.includes(i)?{...p,paid:true,paidOn:t.day,...(txi.includes(i)?{tax:"inv"}:{})}:p)}});});
     return ok?"":fail("입금 확인을 저장하지 못했어요. 그새 수금 내용이 바뀌었을 수 있어요.");}
   if(a.t==="cost"){const rows=a.rows.map(o=>({jid:o.j.id,i:o.i,sig:costSig(o.x)})),v=a.rows[0]?a.rows[0].x.v:"";
     const e=await bankClaim(t,"done",{t:"cost",rows,day:t.day,l:`거래처 지급 · ${v}${rows.length>1?` ${rows.length}건`:""}`});if(e)return e;
@@ -219,8 +224,8 @@ async function bankApply(t,a){
 async function bankUndo(t){const L=t.link||{};let warn="";
   if(L.t==="exp"&&L.id){const {error}=await sb.from("expenses").delete().eq("id",L.id);if(error)return"회사 지출을 지우지 못했어요. 다시 눌러 주세요.";expenses=expenses.filter(x=>x.id!==L.id);}
   if(L.t==="pay"){const j=jobs.find(x=>x.id===L.jid);
-    if(j){const ok=await qcDo(async()=>{const m=moneyOf(j.id),idx=(L.idx||[]).filter(i=>m.pays[i]&&m.pays[i].paid&&m.pays[i].paidOn===L.day);if(!idx.length)return true;
-      return qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>idx.includes(i)?{...p,paid:false,paidOn:""}:p)}});});if(!ok)return"입금 확인을 풀지 못했어요. 다시 눌러 주세요.";}}
+    if(j){const ok=await qcDo(async()=>{const m=moneyOf(j.id),idx=(L.idx||[]).filter(i=>m.pays[i]&&m.pays[i].paid&&m.pays[i].paidOn===L.day),txi=Array.isArray(L.txi)?L.txi:[];if(!idx.length)return true;
+      return qcWrite(j,{col:"money",val:{...m,pays:m.pays.map((p,i)=>{if(!idx.includes(i))return p;const q={...p,paid:false,paidOn:""};if(txi.includes(i)&&q.tax==="inv")delete q.tax;return q;})}});});if(!ok)return"입금 확인을 풀지 못했어요. 다시 눌러 주세요.";}}
   if(L.t==="cost"&&Array.isArray(L.rows)){const ok=await costSet(L.rows,x=>x.paid&&x.paidOn===L.day?{paid:false,paidOn:""}:{});if(!ok)warn="그새 바뀐 매입은 지급 체크를 그대로 뒀어요.";}
   if(L.t==="newcost"){const j=jobs.find(x=>x.id===L.jid);
     if(j){const ok=await qcDo(async()=>{const m=moneyOf(j.id),i=m.costs.map((x,k)=>costSig(x)===L.sig&&x.paidOn===L.day?k:-1).filter(k=>k>=0).pop();if(i===undefined)return true;
@@ -297,9 +302,9 @@ function bankPickHtml(t,s,C){
       ${ruleKey(t).length>=2?`<label class="check"><input type="checkbox" data-bkf="rem" checked>다음에도 '${who}'은(는) 이 항목으로</label>`:""}`;}
   else if(k==="skip")body=`<div class="bk-grid"><label class="note">이유 <small class="hint">(예: 내 계좌로 옮김, 개인 돈)</small><input data-bkf="why" value="${s&&s.t==="skip"?esc(s.note||""):""}"></label></div>
       ${ruleKey(t).length>=2?`<label class="check"><input type="checkbox" data-bkf="rem" ${s&&s.t==="skip"&&s.why==="기억한 이름"?"checked":""}>다음에도 '${who}'은(는) 건너뛰기</label>`:""}`;
-  else if(k==="pay"){const list=[...C.pays].sort((a,b)=>(nameHit(t,custName(b.j))-nameHit(t,custName(a.j)))||((b.sum===t.amount)-(a.sum===t.amount))||a.j.name.localeCompare(b.j.name,"ko")).slice(0,40);
+  else if(k==="pay"){const list=C.pays.filter(o=>!o.tax||o.sum===t.amount).sort((a,b)=>(nameHit(t,custName(b.j))-nameHit(t,custName(a.j)))||((b.sum===t.amount)-(a.sum===t.amount))||a.j.name.localeCompare(b.j.name,"ko")).slice(0,40);
     const pre=s&&s.t==="pay"?s.o:null;
-    body=list.length?`<div class="bk-opts">${list.map((o,n)=>`<label class="check"><input type="radio" name="bkp-${esc(t.id)}" data-bkf="pay" value="${esc(o.j.id)}|${o.idx.join(".")}" ${o===pre?"checked":""}><span>${esc(custName(o.j))} · ${esc(o.label)} <b>${won(o.sum)}</b>${o.due?` <span class="hint">받을 날 ${fmt(o.due)}</span>`:""}${o.sum===t.amount?` <span class="tag ok">금액 맞음</span>`:""}</span></label>`).join("")}</div>`
+    body=list.length?`<div class="bk-opts">${list.map((o,n)=>`<label class="check"><input type="radio" name="bkp-${esc(t.id)}" data-bkf="pay" value="${esc(o.j.id)}|${o.idx.join(".")}|${o.tax||""}" ${o===pre?"checked":""}><span>${esc(custName(o.j))} · ${esc(o.label)} <b>${won(o.sum)}</b>${o.due?` <span class="hint">받을 날 ${fmt(o.due)}</span>`:""}${o.sum===t.amount?` <span class="tag ok">금액 맞음</span>`:""}</span></label>`).join("")}</div>`
       :`<p class="hint">아직 안 받은 입금이 없어요. 현장의 수금에 입금을 먼저 적어 주세요.</p>`;}
   else if(k==="cost"){const all=Object.entries(C.vend).sort((a,b)=>(nameHit(t,b[0])-nameHit(t,a[0]))||a[0].localeCompare(b[0],"ko"));
     const pre=new Set(s&&s.t==="cost"?s.rows.map(o=>`${o.j.id}|${o.i}`):[]);
@@ -359,13 +364,13 @@ function renderBank(){if(!isAdmin||!$("view-bank")||$("view-bank").hidden)return
 function bankPickRead(t,k,box){const v=f=>{const el=box.querySelector(`[data-bkf="${f}"]`);return el?(el.type==="checkbox"?el.checked:el.value):"";};
   if(k==="exp")return{t:"exp",cat:v("cat"),note:String(v("note")).trim(),rem:!!v("rem")};
   if(k==="skip")return{t:"skip",why:String(v("why")).trim(),rem:!!v("rem")};
-  if(k==="pay"){const r=box.querySelector('[data-bkf="pay"]:checked');if(!r)return{err:"받은 입금을 고르세요."};const [jid,ix]=r.value.split("|");return{t:"pay",jid,idx:ix.split(".").map(Number)};}
+  if(k==="pay"){const r=box.querySelector('[data-bkf="pay"]:checked');if(!r)return{err:"받은 입금을 고르세요."};const [jid,ix,tax]=r.value.split("|");return{t:"pay",jid,idx:ix.split(".").map(Number),tax:tax||""};}
   if(k==="cost"){const rows=[...box.querySelectorAll('[data-bkf="cost"]:checked')].map(c=>{const [jid,i]=c.value.split("|"),j=jobs.find(x=>x.id===jid),x=j&&moneyOf(j.id).costs[+i];return j&&x?{j,i:+i,x}:null;}).filter(Boolean);
     return rows.length?{t:"cost",rows}:{err:"지급한 매입을 하나 이상 고르세요."};}
   if(k==="wage"){const r=box.querySelector('[data-bkf="wage"]:checked');if(!r)return{err:"지급한 시공자 정산을 고르세요."};const [y,m,...n]=r.value.split("|");return{t:"wage",y:+y,m:+m,n:n.join("|")};}
   if(k==="newcost"){if(!v("jid"))return{err:"현장을 고르세요."};return{t:"newcost",jid:v("jid"),cat:v("ccat"),v:String(v("v")).trim(),note:String(v("note")).trim()};}
   return{err:"처리할 곳을 고르세요."};}
-function sugAction(s){if(s.t==="pay")return{t:"pay",jid:s.o.j.id,idx:s.o.idx};if(s.t==="cost")return{t:"cost",rows:s.rows};if(s.t==="wage")return{t:"wage",y:s.w.y,m:s.w.m,n:s.w.n};
+function sugAction(s){if(s.t==="pay")return{t:"pay",jid:s.o.j.id,idx:s.o.idx,tax:s.o.tax||""};if(s.t==="cost")return{t:"cost",rows:s.rows};if(s.t==="wage")return{t:"wage",y:s.w.y,m:s.w.m,n:s.w.n};
   if(s.t==="exp")return{t:"exp",cat:s.cat,rem:true};return{t:"skip",why:s.note||""};}
 async function bankRun(t,a,btn){if(btn)btn.disabled=true;const e=await bankApply(t,a);if(btn)btn.disabled=false;
   bankMsg=e;bankMsgOk=false;if(!e){bankOpen="";bankKind="";}

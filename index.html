@@ -673,6 +673,22 @@ th.num{font-family:var(--font);font-size:12px}
 .pday::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:var(--muted);border-bottom:0;margin-left:2px}
 .pday input[type=date]{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
 .ms-dayh{margin:2px 0 0;font-size:12px}
+.taxc{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.txb{font:inherit;font-size:12px;font-weight:600;line-height:1;padding:6px 9px;min-height:28px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;white-space:nowrap}
+.txb:hover{border-color:var(--muted);color:var(--fg)}
+.txb.on[data-tax=inv]{background:var(--accent);border-color:var(--accent);color:#fff}
+.txb.on[data-tax=cash]{background:var(--fg);border-color:var(--fg);color:var(--surface)}
+.txb:disabled{opacity:.5}
+.ms-vat{display:block;font-size:11px;font-weight:500;color:var(--muted);font-family:inherit;text-align:right}
+.ms-list .num .ms-vat{margin-top:1px}
+.ms-old{display:block}
+.ms-vs{margin-top:8px;font-size:13px;line-height:1.6}
+.ms-vs .row{margin-top:6px;display:flex;gap:6px}
+.pay-insum{margin:2px 0 8px;font-size:13px}
+.pay-insum b{color:var(--fg)}
+.chip.warn b{color:var(--late)}
+.mo-old{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.pay-row .tax select{min-width:92px}
 .pq-btn{white-space:nowrap}
 .pq-btn.pq-all{background:var(--ok);border-color:var(--ok);color:var(--surface)}
 .pq-cell .cell{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
@@ -684,6 +700,7 @@ tr.pq-row{background:var(--ok-bg)}
 .pq-al .pq-btn{padding:3px 9px;font-size:12px}
 .pq-al.pq-row{border-radius:6px;padding:3px 8px}
 @media (max-width:560px){.tbl.stack td.pq-cell{flex-basis:100%}}
+@media (max-width:560px){.tbl.stack td.tx-cell{flex-basis:100%;display:flex;justify-content:flex-end}}
 .ms-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .ms-warn{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--late-bg);color:var(--late);font-size:13px;font-weight:600}
 .btn.ms-red{background:var(--late-bg);color:var(--late);border:1px solid var(--late);font-weight:700}
@@ -801,7 +818,8 @@ details[open]>summary .bk-more::after{content:" ⌃"}
 .wg-rates input{width:100%}
 #wgSaved{margin-left:auto}
 #view-wage .calhead h2{min-width:140px}
-.pay-row{display:grid;grid-template-columns:100px 1fr 150px auto 150px auto;gap:8px;align-items:end}
+.pay-row{display:grid;grid-template-columns:100px 1fr 104px 150px auto 150px auto;gap:8px;align-items:end}
+#sec-money.old .pay-row .tax{visibility:hidden}
 .cost-row{display:grid;grid-template-columns:150px 1fr 150px 1.4fr auto;gap:8px;align-items:end;padding-bottom:10px;border-bottom:1px dashed var(--line)}
 .cost-more{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end}
 .cost-more label:not(.check){width:150px}
@@ -1464,11 +1482,11 @@ tbody tr:hover{background:var(--bg)}
       <h3>수금 <span class="hint">관리자 계정에만 보여요</span></h3>
       <div class="grid">
         <label>계약일<input type="date" id="mo-date"></label>
-        <label>계약금액(원)<input class="won" inputmode="numeric" id="mo-amount" placeholder="예: 15,000,000"></label>
-        <label class="check"><input type="checkbox" id="mo-vat">부가세 별도 (10% 더 받음)</label>
+        <label><span>계약금액(원) <small class="hint">부가세 뺀 금액</small></span><input class="won" inputmode="numeric" id="mo-amount" placeholder="예: 15,000,000"></label>
+        <div class="mo-old" id="mo-oldBox" hidden><label class="check"><input type="checkbox" id="mo-vat">부가세 별도 (예전 방식 · 입금 금액에 부가세 포함)</label><button class="btn ghost sm" type="button" id="mo-vsplit">입금마다 계산서·현금 고르기로 바꾸기</button><span class="hint" id="mo-vsHint"></span></div>
       </div>
       <h4>입금</h4>
-      <div class="hint">계약금·중도금·잔금을 넣고, 들어오면 '입금됨'에 체크하세요. 받을 날을 비워 두면 계약금은 계약일, 중도금은 시공 시작일, 잔금은 시공 끝나는 날로 자동으로 들어가요(시공일이 바뀌면 따라 바뀜). 날짜를 직접 고치면 그 날짜 그대로 둬요.</div>
+      <div class="hint">계약금·중도금·잔금을 부가세 뺀 금액으로 넣고, 들어오면 '입금됨'에 체크하세요. <b>부가세</b> 칸에서 계산서(부가세 10% 더 받음)·현금(부가세 없음)을 고르는데, 모르면 비워 두고 나중에 고객 수금이나 정산 보기에서 바로 골라도 돼요. 받을 날을 비워 두면 계약금은 계약일, 중도금은 시공 시작일, 잔금은 시공 끝나는 날로 자동으로 들어가요(시공일이 바뀌면 따라 바뀜). 날짜를 직접 고치면 그 날짜 그대로 둬요.</div>
       <div class="rows" id="mo-pays"></div>
       <div><button class="btn ghost sm" type="button" id="addPay">+ 입금 일정 추가</button></div>
       <div id="mo-costBox" hidden>
@@ -1628,8 +1646,10 @@ tbody tr:hover{background:var(--bg)}
     <h3>현장별 수금 <span class="hint">다 받았으면 <b>수금 완료</b> 한 번이면 정산 종료로 넘어가요</span></h3>
     <div class="summary pay-cats" id="payCats"></div>
     <div class="tbl stack"><table><thead><tr><th>현장</th><th class="num">받을 돈</th><th class="num">받은 돈</th><th class="num">미수금</th><th>상태</th></tr></thead><tbody id="payJobs"></tbody></table></div>
-    <h3>최근 30일 입금</h3>
-    <div class="tbl stack"><table><thead><tr><th>입금일</th><th>현장</th><th>구분</th><th class="num">금액</th></tr></thead><tbody id="payDone"></tbody></table></div>
+    <h3>입금 내역 <span class="hint"><b>계산서</b>(부가세 10% 더 받음) · <b>현금</b>(부가세 없음)은 누르면 바로 바뀌어요</span></h3>
+    <div class="summary pay-cats" id="payInCats"></div>
+    <p class="hint pay-insum" id="payInSum"></p>
+    <div class="tbl stack"><table><thead><tr><th>입금일</th><th>현장</th><th>구분</th><th class="num">금액</th><th>부가세</th></tr></thead><tbody id="payDone"></tbody></table></div>
   </section>
 
   <section id="view-vend" class="view" hidden>
